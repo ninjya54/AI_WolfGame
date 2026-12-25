@@ -138,6 +138,7 @@ private struct ActForm: View {
     @State private var target: Int?
     @State private var saysWolf = false
     @State private var text = ""
+    @State private var showsHelp = false
 
     private var labels: [String] { options.map(\.label).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
     private var candidates: [Move] { options.filter { $0.label == label } }
@@ -189,10 +190,11 @@ private struct ActForm: View {
                 Text("あなたが見たこと：\(sighting)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.deep)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(Palette.ink, in: .rect(cornerRadius: 10))
             }
-            ForEach(labels, id: \.self) { item in
-                choice(item)
-                if label == item { details }
+            HStack(spacing: 6) {
+                ForEach(labels, id: \.self) { choice($0) }
+                help
             }
+            if label != nil { details }
         } footer: {
             Button("発言する") {
                 guard let move else { return }
@@ -203,30 +205,61 @@ private struct ActForm: View {
         }
     }
 
+    private static let symbols = [
+        "証言": "eye.fill", "疑う": "questionmark.circle.fill", "信じる": "heart.fill",
+        "言い返す": "exclamationmark.bubble.fill", "占い": "sparkles", "呼びかけ": "megaphone.fill",
+    ]
+
+    /// 列の右端の「？」。押したときだけ、今選べる行動の説明を吹き出しで出す
+    private var help: some View {
+        Button { showsHelp = true } label: {
+            Image(systemName: "questionmark").font(.headline.weight(.black)).frame(width: 34, height: 34)
+                .overlay { Circle().stroke(Palette.soft, lineWidth: 2) }.frame(minWidth: 44, minHeight: 64).contentShape(.rect)
+        }
+        .buttonStyle(.plain).foregroundStyle(Palette.soft)
+        .accessibilityLabel("行動の説明").accessibilityIdentifier("help")
+        .popover(isPresented: $showsHelp, arrowEdge: .top) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(labels, id: \.self) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(item, systemImage: Self.symbols[item] ?? "bubble").font(.headline)
+                            Text(explanation(of: item)).font(.subheadline)
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(18).frame(width: 300, alignment: .leading)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .foregroundStyle(Palette.deep).fontDesign(.rounded)
+            .presentationBackground(Palette.ink)
+            .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    /// 横 1 列に並べる。状況によって 3〜6 個になる
     private func choice(_ item: String) -> some View {
         let isSelected = label == item
         return Button {
             label = item
             target = nil
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle").accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(item == "占い" ? "占い結果を言う" : item == "証言" ? "証言する" : item).font(.headline)
-                    Text(explanation(of: item)).font(.subheadline).opacity(0.85)
-                }
-                .multilineTextAlignment(.leading)
+            VStack(spacing: 4) {
+                Image(systemName: Self.symbols[item] ?? "bubble").font(.title3).frame(height: 24).accessibilityHidden(true)
+                Text(item).font(.subheadline.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
             }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .padding(.horizontal, 3).frame(maxWidth: .infinity, minHeight: 64)
             .background(isSelected ? Palette.ink : Palette.button, in: .rect(cornerRadius: 14))
             .foregroundStyle(isSelected ? Palette.deep : Palette.ink)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("kind")
     }
 
-    /// 選んだ行動のすぐ下に、相手と、実際に言うセリフを出す
+    /// 行動の列の下に、相手と、実際に言うセリフを出す
     @ViewBuilder private var details: some View {
         if candidates.count > 1 {
             if isLie {
@@ -240,7 +273,7 @@ private struct ActForm: View {
         }
         if let move, let me = state.players.first(where: { $0.id == GameSession.playerID }) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("あなたのセリフ").font(.footnote.weight(.bold)).foregroundStyle(Palette.soft)
+                Text(isLie ? "あなたのセリフ（嘘）" : "あなたのセリフ").font(.footnote.weight(.bold)).foregroundStyle(Palette.soft)
                 Text("「\(SpeechPrompt.fallback(state, speaker: me, move: move))」").font(.headline).accessibilityIdentifier("preview")
                 TextField("続けてひとこと（書かなくてもよい）", text: $text, axis: .vertical).textFieldStyle(PlainField())
                 Text("\(GameSession.textLimit)文字まで。AIの判断に影響するのは、上で選んだ内容だけです。")

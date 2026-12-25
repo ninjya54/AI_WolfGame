@@ -154,7 +154,7 @@ private struct CastStrip: View {
                     Text(player.name).font(.caption.weight(isSpeaking ? .black : .medium))
                     Text(isOut ? "脱落" : claimants.contains(player.id) ? "占い師？" : state.scenario.part(of: player.id).title).font(.caption2)
                 }
-                .lineLimit(1).minimumScaleFactor(0.6)
+                .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 3)
                 .foregroundStyle(isSpeaking ? Palette.deep : Palette.soft)
                 .frame(maxWidth: .infinity).padding(.vertical, 5)
                 .background(isSpeaking ? Look.of(player.id).color : .clear, in: .rect(cornerRadius: 14))

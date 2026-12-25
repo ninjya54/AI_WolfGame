@@ -71,6 +71,58 @@ nonisolated final class PlayTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["このゲームをやめますか？"].waitForExistence(timeout: 5))
     }
 
+    /// 最初の自分の番まで進め、行動が横 1 列で、どれを選んでもスクロールなしで決められることを見る
+    @MainActor
+    func testMyTurnFitsWithoutScrolling() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let start = app.buttons["start"]
+        try XCTSkipUnless(start.waitForExistence(timeout: 60), "この端末向けのモデルが入っていない（シミュレータは Mac のメモリで選ぶ）")
+        start.tap()
+        func shoot(_ name: String) {
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        let ask = app.buttons["ask"]
+        let deadline = Date.now.addingTimeInterval(240)
+        while !(ask.exists && ask.label == "あなたの番です"), Date.now < deadline {
+            if ask.exists {
+                ask.tap()
+                app.buttons.matching(identifier: "target").firstMatch.tap()
+                app.buttons["submit"].tap()
+                shoot("divined")
+                app.buttons["submit"].tap()
+            } else if app.buttons["next"].exists {
+                app.buttons["next"].tap()
+            } else {
+                _ = app.buttons["next"].waitForExistence(timeout: 1)
+            }
+        }
+        ask.tap()
+        let kinds = app.buttons.matching(identifier: "kind")
+        XCTAssertTrue(kinds.firstMatch.waitForExistence(timeout: 5))
+        let row = kinds.allElementsBoundByIndex
+        XCTAssertEqual(Set(row.map { Int($0.frame.midY) }).count, 1)
+        XCTAssertGreaterThan(app.buttons["help"].frame.minX, row.last?.frame.maxX ?? 0)
+        app.buttons["help"].tap()
+        XCTAssertTrue(app.staticTexts["怪しいと思う人を1人、名指しする"].waitForExistence(timeout: 3))
+        sleep(1)
+        shoot("help")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        XCTAssertTrue(app.staticTexts["怪しいと思う人を1人、名指しする"].waitForNonExistence(timeout: 3))
+        for kind in row {
+            kind.tap()
+            let someone = app.buttons.matching(identifier: "target").firstMatch
+            if someone.exists { someone.tap() }
+            XCTAssertTrue(app.staticTexts["preview"].waitForExistence(timeout: 3))
+            XCTAssertLessThan(app.textFields.firstMatch.frame.maxY, app.buttons["submit"].frame.minY)
+            XCTAssertTrue(app.buttons["submit"].isEnabled)
+            shoot("kind-\(kind.label)")
+        }
+    }
+
     @MainActor
     func testPlayOneGameToTheEnd() throws {
         continueAfterFailure = false

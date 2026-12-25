@@ -117,7 +117,7 @@ struct StageView: View {
 extension Move {
     var label: String {
         switch self {
-        case .callForSeer: "呼びかける"
+        case .callForSeer: "呼びかけ"
         case .testify: "証言"
         case .divination: "占い"
         case .suspect: "疑う"
