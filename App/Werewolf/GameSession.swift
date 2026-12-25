@@ -24,6 +24,8 @@ final class GameSession {
     static let textLimit = 60
     private static let logger = Logger(subsystem: "com.utsugumi.aiwerewolf", category: "game")
 
+    private static let lastScenarioKey = "lastScenario"
+
     /// 画面に出している場面
     private(set) var shown: GameState?
     private var pending: [GameState] = []
@@ -46,7 +48,11 @@ final class GameSession {
     init(playerName: String, model: ModelStore) {
         let me = Player(id: Self.playerID, name: Self.validName(playerName) ?? "ハル", persona: "")
         let cast = Player.sampleCast.shuffled().prefix(4).sorted { $0.id < $1.id }
-        let runner = GameRunner(players: cast + [me], seed: .random(in: .min ... .max))
+        // 前回と同じ舞台を続けて出さない
+        let last = UserDefaults.standard.string(forKey: Self.lastScenarioKey)
+        let scenario = Scenario.all.filter { $0.id != last }.randomElement() ?? .inn
+        UserDefaults.standard.set(scenario.id, forKey: Self.lastScenarioKey)
+        let runner = GameRunner(scenario: scenario, players: cast + [me], seed: .random(in: .min ... .max))
         game = Task { [weak self] in
             do {
                 _ = try await runner.run(

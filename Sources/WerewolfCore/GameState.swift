@@ -1,5 +1,6 @@
 /// 試合の状態。値型で、進めるたびに新しい値を返す
 public struct GameState: Sendable {
+    public let scenario: Scenario
     public let players: [Player]
     /// 全員の役職（公開しない。プロンプトにも入れない）
     public let roles: [Int: Role]
@@ -7,11 +8,12 @@ public struct GameState: Sendable {
     public let day: Int
     public let events: [Event]
 
-    public init(players: [Player], roles: [Int: Role]) {
-        self.init(players: players, roles: roles, alive: players.map(\.id), day: 0, events: [])
+    public init(scenario: Scenario = .inn, players: [Player], roles: [Int: Role]) {
+        self.init(scenario: scenario, players: players, roles: roles, alive: players.map(\.id), day: 0, events: [])
     }
 
-    private init(players: [Player], roles: [Int: Role], alive: [Int], day: Int, events: [Event]) {
+    private init(scenario: Scenario, players: [Player], roles: [Int: Role], alive: [Int], day: Int, events: [Event]) {
+        self.scenario = scenario
         self.players = players
         self.roles = roles
         self.alive = alive
@@ -30,10 +32,10 @@ public struct GameState: Sendable {
             alive.removeAll { $0 == victim }
         case .executed(let id):
             alive.removeAll { $0 == id }
-        case .speech, .votes, .ended:
+        case .evidence, .speech, .votes, .ended:
             break
         }
-        return GameState(players: players, roles: roles, alive: alive, day: day, events: events + [event])
+        return GameState(scenario: scenario, players: players, roles: roles, alive: alive, day: day, events: events + [event])
     }
 
     public var winner: Team? {
@@ -57,6 +59,17 @@ public struct GameState: Sendable {
         return claims
     }
 
+    /// 話に出た目撃（日ごと）
+    public var testimonies: [(day: Int, witness: Int, clue: Clue)] {
+        var day = 0
+        return events.compactMap { event in
+            if case .morning(let newDay, _) = event { day = newDay }
+            guard case .speech(let witness, .testify(let clue), _) = event else { return nil }
+            return (day, witness, clue)
+        }
+    }
+
+    var evidence: [Scenario.Trace] { events.compactMap { if case .evidence(let trace) = $0 { trace } else { nil } } }
     var victims: [Int] { events.compactMap { if case .morning(_, let victim) = $0 { victim } else { nil } } }
     var executed: [Int] { events.compactMap { if case .executed(let id) = $0 { id } else { nil } } }
 

@@ -38,7 +38,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         var wins: [Team: Int] = [:]
         for seed in 0..<300 {
             var speakers: [(Int, [Int])] = []
-            let end = try await GameRunner(seed: UInt64(seed)).run { state, speaker, move in
+            let end = try await GameRunner(scenario: Scenario.all[seed % Scenario.all.count], seed: UInt64(seed)).run { state, speaker, move in
                 speakers.append((speaker.id, state.alive))
                 #expect(move.target != speaker.id)
                 if state.roles[speaker.id] == .seer, case .divination(let result, _) = move {
@@ -145,6 +145,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         #expect(check("俺が占い師だ、ミオは怪しい").contains(.unwantedClaim))
         #expect(check("私は人狼です。ミオもね").contains(.confession))
         #expect(!check("俺は人狼じゃない、ミオこそ怪しい").contains(.confession))
+        #expect(!check("俺は人狼じゃねえ、ミオ").contains(.confession))
         #expect(!check("うちは人狼やないで、ミオ").contains(.confession))
         #expect(check("怪しい人がいる") == [.missingTarget])
         #expect(SpeechCheck.problems(in: "わしは人狼ではないぞ", move: .defend(against: 3, charge: ""), state: state) == [])
@@ -153,7 +154,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
     }
 
     @Test func fallbackPassesItsOwnCheck() {
-        for move: Move in [.callForSeer, .suspect(3, reason: ""), .trust(3, reason: ""), .defend(against: 3, charge: ""), .declareVote(3, reason: "")] {
+        for move: Move in [.callForSeer, .testify(Clue(target: 3, isSuspicious: true, what: "廊下にいた", excuse: "")), .suspect(3, reason: ""), .trust(3, reason: ""), .defend(against: 3, charge: ""), .declareVote(3, reason: "")] {
             #expect(SpeechCheck.problems(in: SpeechPrompt.fallback(state, speaker: Player.sampleCast[0], move: move), move: move, state: state) == [])
         }
     }
@@ -171,6 +172,102 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         #expect(Move.declareVote(1, reason: nil).mood(of: takeru) == .vote)
         #expect(Move.trust(1, reason: "").mood(of: takeru) == .trust)
         #expect(Move.divination(.init(target: 1, isWolf: true), isFirstClaim: true).mood(of: takeru) == .seer)
+    }
+}
+
+@Suite struct ScenarioTests {
+    private let me = Player(id: 5, name: "ハル", persona: "")
+
+    /// どの 5 人・どの人狼でも、当たりの手がかりと外れの手がかりがある
+    @Test(arguments: Scenario.all.map(\.id))
+    func dataIsComplete(id: String) throws {
+        let scenario = try #require(Scenario.all.first { $0.id == id })
+        #expect(scenario.parts.count == 6)
+        #expect(scenario.parts.prefix(5).allSatisfy { !$0.acting.isEmpty && $0.title.count <= 7 })
+        #expect(scenario.sightings.count >= 6 && scenario.alibis.count >= 5)
+        #expect(scenario.sightings.allSatisfy { $0.excuse.hasSuffix("だけ") })
+        #expect(scenario.ties.allSatisfy { $0.first != $0.second && (0...5).contains($0.first) && (0...5).contains($0.second) })
+        for absent in 0...5 {
+            let present = Set(0...5).subtracting([absent])
+            for wolf in present {
+                let usable = scenario.traces.filter { (2...4).contains(present.intersection($0.fits).count) }
+                #expect(usable.contains { $0.fits.contains(wolf) })
+                #expect(usable.contains { !$0.fits.contains(wolf) })
+            }
+        }
+    }
+
+    @Test func idsAreUniqueAndThereAreEnough() {
+        #expect(Set(Scenario.all.map(\.id)).count == Scenario.all.count)
+        #expect(Scenario.all.count >= 10)
+    }
+
+    /// 背景には全員の立場を入れ、いない人の関係は入れない。内心は、本人のセリフの指示にだけ入れる
+    @Test func backgroundIsPublicAndActingIsPrivate() {
+        let players = [1, 2, 3, 4].map { Player.sampleCast[$0] } + [me]
+        let state = GameState(scenario: .inn, players: players, roles: [1: .villager, 2: .villager, 3: .seer, 4: .werewolf, 5: .possessed])
+        let background = SpeechPrompt.background(state)
+        #expect(background.contains("ハル：") && background.contains("ミオとタケル"))
+        #expect(!background.contains("アカリ"))
+        let acting = Scenario.inn.part(of: 3).acting
+        #expect(!background.contains(acting))
+        #expect(SpeechPrompt.instruction(state, speaker: players[2], move: .callForSeer).contains(acting))
+    }
+
+    /// 村人と占い師は一日に一度だけ、自分以外の生きている人について話す
+    @Test func everyoneTestifiesOnceADayAboutSomeoneElse() async throws {
+        for seed in 0..<100 {
+            let end = try await GameRunner(scenario: Scenario.all[seed % Scenario.all.count], seed: UInt64(seed)).run { _, _, _ in "" }
+            for day in 1...end.day {
+                let witnesses = end.testimonies.filter { $0.day == day }
+                #expect(Set(witnesses.map(\.witness)).count == witnesses.count)
+                #expect(witnesses.allSatisfy { $0.witness != $0.clue.target })
+            }
+            #expect(end.testimonies.count >= 3)
+            #expect(end.evidence.count <= 1)
+        }
+    }
+
+    /// 怪しい目撃をされた人は、その場面に合った言い訳で返す
+    @Test func theAccusedAnswersWithTheExcuse() {
+        let clue = Clue(target: 0, isSuspicious: true, what: "帳場にいた", excuse: "水をもらっただけ")
+        let state = GameState(players: Player.sampleCast, roles: roles()).applying(.morning(day: 1, victim: nil))
+            .applying(.speech(player: 3, move: .testify(clue), text: ""))
+        let move = Strategy(state: state, viewer: 0, impressions: [:]).move(round: 1, lastRound: 2, divination: nil, clue: nil)
+        #expect(move == .defend(against: 3, charge: "帳場にいた"))
+        #expect(SpeechPrompt.content(of: move!, in: state, speaker: Player.sampleCast[0]).contains("水をもらっただけ"))
+        #expect(SpeechPrompt.fallback(state, speaker: Player.sampleCast[0], move: move!).contains("水をもらっただけ"))
+    }
+
+    /// 占い師は、自分が人狼ではないと占った相手を、何を言われても疑わない
+    @Test func seerNeverVotesForSomeoneClearedByOwnResult() async throws {
+        for seed in 0..<200 {
+            _ = try await GameRunner(seed: UInt64(seed)).run { state, speaker, move in
+                let cleared = state.claims.first { $0.player == speaker.id }?.results.filter { !$0.isWolf }.map(\.target) ?? []
+                if case .declareVote(let id, _) = move { #expect(!cleared.contains(id) || state.alive.count - 1 <= cleared.count) }
+                return ""
+            }
+        }
+    }
+
+    @Test func relationIsMentionedOncePerTarget() {
+        let state = GameState(scenario: .inn, players: Player.sampleCast, roles: roles())
+        let mio = Player.sampleCast[3]
+        #expect(SpeechPrompt.instruction(state, speaker: mio, move: .suspect(4, reason: "x")).contains("タケルとは「10年"))
+        let said = state.applying(.speech(player: 3, move: .trust(4, reason: "x"), text: ""))
+        #expect(!SpeechPrompt.instruction(said, speaker: mio, move: .suspect(4, reason: "x")).contains("間柄"))
+        #expect(!SpeechPrompt.instruction(state, speaker: mio, move: .suspect(0, reason: "x")).contains("間柄"))
+    }
+
+    /// 自分の見たことと食い違う話をした人は、疑わしくなる
+    @Test func contradictingWitnessIsSuspected() {
+        func clue(_ isSuspicious: Bool) -> Clue { Clue(target: 0, isSuspicious: isSuspicious, what: "x\(isSuspicious)", excuse: "") }
+        let one = GameState(players: Player.sampleCast, roles: roles()).applying(.morning(day: 1, victim: nil))
+            .applying(.speech(player: 3, move: .testify(clue(true)), text: ""))
+        let two = one.applying(.speech(player: 1, move: .testify(clue(false)), text: ""))
+        let opinion = Strategy(state: two, viewer: 1, impressions: [:]).opinion(of: 3)
+        #expect(opinion.score > Strategy(state: one, viewer: 1, impressions: [:]).opinion(of: 3).score)
+        #expect(opinion.reason.contains("食い違う"))
     }
 }
 
@@ -207,7 +304,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
                     return candidates.randomElement(using: &random)!
                 })
             var shown: [GameState] = []
-            let end = try await GameRunner(players: players, seed: UInt64(seed)).run(
+            let end = try await GameRunner(scenario: Scenario.all[seed % Scenario.all.count], players: players, seed: UInt64(seed)).run(
                 human: seat, onEvent: { shown.append($0) },
                 speak: { _, speaker, _ in
                     #expect(speaker.id != 5)

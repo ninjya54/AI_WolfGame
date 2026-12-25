@@ -88,9 +88,10 @@ var allSpeeches: [[Attempt]] = []
 var transcript = ""
 
 for seed in 1...games {
-    transcript += "\n## 試合 \(seed)\n\n"
+    let scenario = Scenario.all[(seed - 1) % Scenario.all.count]
+    transcript += "\n## 試合 \(seed)：\(scenario.title)\n\n"
     var notes: [String] = []
-    let end = try await GameRunner(seed: UInt64(seed)).run { state, speaker, move in
+    let end = try await GameRunner(scenario: scenario, seed: UInt64(seed)).run { state, speaker, move in
         var runs: [(seconds: Double, usage: GenerationUsage?)] = []
         let written = try await SpeechWriter.write(state, speaker: speaker, move: move) { history, prompt in
             let start = ContinuousClock.now
@@ -111,6 +112,7 @@ for seed in 1...games {
         return written.text
     }
     transcript += "役職: " + end.players.map { "\($0.name)=\(end.roles[$0.id]?.rawValue ?? "?")" }.joined(separator: "、") + "\n\n"
+    transcript += SpeechPrompt.background(end) + "\n\n"
     var remaining = notes[...]
     for (event, line) in zip(end.events, SpeechPrompt.log(end)) {
         transcript += "- \(line)\n"

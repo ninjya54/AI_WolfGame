@@ -30,7 +30,7 @@ struct StageView: View {
                 case .votes(let votes): self.votes(votes)
                 case .executed(let id), .morning(_, let id?): solo(id, size, illustrated: true)
                 case .ended: ending
-                case .morning: group(state.alive)
+                case .morning, .evidence: group(state.alive)
                 case nil: solo(GameSession.playerID, size, illustrated: false)
                 }
             }
@@ -118,6 +118,7 @@ extension Move {
     var label: String {
         switch self {
         case .callForSeer: "呼びかける"
+        case .testify: "証言"
         case .divination: "占い"
         case .suspect: "疑う"
         case .trust: "信じる"

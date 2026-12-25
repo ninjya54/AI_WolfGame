@@ -38,13 +38,15 @@ struct Strategy {
             }
             for result in claim.results where result.target == player && trust > 0 {
                 let source = claim.player == viewer ? "自分" : state.name(claim.player)
+                // 自分の占いは、ほかのどんな話より確か
+                let certainty = claim.player == viewer ? 10.0 : trust
                 facts.append(
                     result.isWolf
-                        ? (3 * trust, "\(source)の占いで人狼と出ている")
-                        : (-2 * trust, "\(source)の占いで人狼ではないと出ている"))
+                        ? (3 * certainty, "\(source)の占いで人狼と出ている")
+                        : (-2 * certainty, "\(source)の占いで人狼ではないと出ている"))
             }
         }
-        facts += behaviour(of: player)
+        facts += behaviour(of: player) + material(on: player)
         if state.today.contains(where: { $0.player == player && $0.move.accuses(viewer) }) {
             facts.append((0.4, Move.grudge))
         }
@@ -57,6 +59,47 @@ struct Strategy {
         let score = facts.reduce(0) { $0 + $1.weight }
         let strongest = facts.max { score >= 0 ? $0.weight < $1.weight : $0.weight > $1.weight }
         return Opinion(score: score, reason: strongest?.reason ?? hunch(about: player))
+    }
+
+    /// 目撃・手がかり・もとの関係から言えること
+    private func material(on player: Int) -> [(weight: Double, reason: String)] {
+        var facts: [(weight: Double, reason: String)] = []
+        let testimonies = state.testimonies
+        for (_, witness, clue) in testimonies where clue.target == player {
+            let belief = belief(in: witness)
+            let source = witness == viewer ? "自分は見た。昨夜、\(state.name(player))が" : "\(state.name(witness))の話では、昨夜、"
+            facts.append((clue.isSuspicious ? 0.9 * belief : -0.7 * belief, source + clue.what))
+        }
+        // 同じ夜の同じ人について、話が食い違っている
+        for mine in testimonies where mine.witness == player {
+            let conflicts = testimonies.filter {
+                $0.witness != player && $0.day == mine.day && $0.clue.target == mine.clue.target
+                    && $0.clue.isSuspicious != mine.clue.isSuspicious
+            }
+            let subject = state.name(mine.clue.target)
+            if conflicts.contains(where: { $0.witness == viewer }) {
+                facts.append((0.7, "\(subject)についての話が、自分の見たことと食い違う"))
+            } else if let other = conflicts.first {
+                facts.append((0.25, "\(subject)についての話が、\(state.name(other.witness))の話と食い違う"))
+            }
+        }
+        for trace in state.evidence {
+            facts.append(trace.fits.contains(player) ? (0.35, "手がかりのとおり、\(trace.reason)") : (-0.2, "現場の手がかりに当てはまらない"))
+        }
+        for tie in state.scenario.ties where tie.links(viewer, player) {
+            facts.append((tie.isFriendly ? -0.3 : 0.25, "もともと「\(tie.text)」という間柄だ"))
+        }
+        return facts
+    }
+
+    /// 目撃の話をどれだけ信じるか（0〜1）
+    private func belief(in witness: Int) -> Double {
+        if witness == viewer { return 1 }
+        let isBranded = state.claims.contains { claim in
+            trust(in: claim.player) >= 0.5 && claim.results.contains { $0.target == witness && $0.isWolf }
+        }
+        let isFakeSeer = state.claims.contains { $0.player == witness } && trust(in: witness) < 0.3
+        return isBranded || isFakeSeer ? 0.15 : 0.6
     }
 
     /// 今日の話し合いでの振る舞いから言えること（どれも記録にある事実）
@@ -109,16 +152,21 @@ struct Strategy {
     }
 
     /// 今回の発言で伝えること
-    /// - Parameter divination: 占い師（とそのふりをする人）が、まだ言っていない結果
-    func move(round: Int, lastRound: Int, divination: Divination?) -> Move? {
+    /// - Parameters:
+    ///   - divination: 占い師（とそのふりをする人）が、まだ言っていない結果
+    ///   - clue: 昨夜見たこと
+    func move(round: Int, lastRound: Int, divination: Divination?, clue: Clue?) -> Move? {
         if let divination {
             return .divination(divination, isFirstClaim: !state.claims.contains { $0.player == viewer })
         }
         let mine = state.today.filter { $0.player == viewer }.map(\.move)
+        let hasTestified = mine.contains { if case .testify = $0 { true } else { false } }
+        if round == 0, let clue { return .testify(clue) }
         let hasDefended = mine.contains { if case .defend = $0 { true } else { false } }
-        if !hasDefended, let accuser = state.today.last(where: { $0.move.accuses(viewer) }) {
-            return .defend(against: accuser.player, charge: accuser.move.reason ?? "人狼に違いない")
+        if !hasDefended, let accuser = state.today.last(where: { $0.move.pressures(viewer) }) {
+            return .defend(against: accuser.player, charge: accuser.move.charge)
         }
+        if round < lastRound, !hasTestified, let clue { return .testify(clue) }
         guard let suspect = mostSuspicious() else { return nil }
         let reason = freshReason(suspect.reason, for: suspect.player)
         if round == lastRound { return .declareVote(suspect.player, reason: reason) }

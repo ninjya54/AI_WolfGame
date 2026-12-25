@@ -25,15 +25,15 @@ public struct Player: Sendable, Equatable, Identifiable {
     }
 
     public static let sampleCast = [
-        Player(id: 0, name: "アカリ", persona: "明るく素直な高校生。一人称は「私」。例：「えっ、それってちょっと怪しくない？」",
+        Player(id: 0, name: "アカリ", persona: "明るく素直。一人称は「私」。語尾は「〜だよ」「〜かな」「〜でしょ」",
                voice: .init(claim: "私、占い師です！", wolf: "占ったら、◯は人狼だったよ！", human: "占ったら、◯は人狼じゃなかったよ。")),
-        Player(id: 1, name: "ゲンジ", persona: "物知りな老人。一人称は「わし」。例：「ふむ、わしにはどうも引っかかるのう」",
+        Player(id: 1, name: "ゲンジ", persona: "物知りな老人。一人称は「わし」。語尾は「〜じゃ」「〜のう」「〜じゃろう」",
                voice: .init(claim: "わしが占い師じゃ。", wolf: "占うと、◯は人狼じゃった。", human: "占うと、◯は人狼ではなかったわい。")),
-        Player(id: 2, name: "レイ", persona: "冷静で理屈っぽい学者。一人称は「僕」。例：「整理しましょう。根拠は一つあります」",
+        Player(id: 2, name: "レイ", persona: "冷静で理屈っぽい。一人称は「僕」。語尾は「〜です」「〜でしょう」「〜ませんか」",
                voice: .init(claim: "僕が占い師です。", wolf: "占いの結果、◯は人狼でした。", human: "占いの結果、◯は人狼ではありませんでした。")),
-        Player(id: 3, name: "ミオ", persona: "おっとりして慎重。一人称は「うち」で関西弁。例：「うーん、うちはまだ決めきれへんなあ」",
+        Player(id: 3, name: "ミオ", persona: "おっとりして慎重。一人称は「うち」。関西弁で、語尾は「〜やねん」「〜やろ」「〜へん」",
                voice: .init(claim: "うちが占い師やねん。", wolf: "占ったら、◯は人狼やったわ。", human: "占ったら、◯は人狼とちゃうかったで。")),
-        Player(id: 4, name: "タケル", persona: "熱血で直球。一人称は「俺」。例：「回りくどいのは嫌いだ、はっきり言うぜ！」",
+        Player(id: 4, name: "タケル", persona: "熱血で直球。一人称は「俺」。語尾は「〜だろ」「〜ぜ」「〜かよ」",
                voice: .init(claim: "俺が占い師だ！", wolf: "占ったら、◯は人狼だった！", human: "占ったら、◯は人狼じゃなかったぜ。"),
                isHotheaded: true),
     ]
@@ -64,6 +64,8 @@ public struct Divination: Sendable, Hashable {
 /// 発言で伝える中身。コードが決め、AI は言い回しだけを書く
 public enum Move: Sendable, Hashable {
     case callForSeer
+    /// 昨夜見たことを話す
+    case testify(Clue)
     /// 占い師だと名乗って結果を言う（2 日目以降は新しい結果の報告）
     case divination(Divination, isFirstClaim: Bool)
     /// `reason` が nil なら、今日すでに理由を言った相手
@@ -77,6 +79,7 @@ public enum Move: Sendable, Hashable {
     public var target: Int? {
         switch self {
         case .callForSeer: nil
+        case .testify(let clue): clue.target
         case .divination(let result, _): result.target
         case .suspect(let id, _), .trust(let id, _), .defend(let id, _), .declareVote(let id, _): id
         }
@@ -91,12 +94,25 @@ public enum Move: Sendable, Hashable {
         }
     }
 
+    /// `player` に、言い返したくなることを言っている発言か（怪しい目撃を含む）
+    func pressures(_ player: Int) -> Bool {
+        if case .testify(let clue) = self { return clue.isSuspicious && clue.target == player }
+        return accuses(player)
+    }
+
+    /// 相手が挙げた理由。言い返すときに引く
+    var charge: String {
+        if case .testify(let clue) = self { return clue.what }
+        return reason ?? "人狼に違いない"
+    }
+
     static let grudge = "根拠が弱いのに自分を疑ってきた"
 
     public func mood(of speaker: Player) -> Mood {
         if reason == Self.grudge { return .anger }
         return switch self {
         case .callForSeer, .suspect: .doubt
+        case .testify(let clue): clue.isSuspicious ? .doubt : .trust
         case .divination: .seer
         case .trust: .trust
         case .defend: speaker.isHotheaded ? .anger : .sweat
@@ -109,13 +125,15 @@ public enum Move: Sendable, Hashable {
         switch self {
         case .suspect(_, let reason), .declareVote(_, let reason): reason
         case .trust(_, let reason): reason
-        case .callForSeer, .divination, .defend: nil
+        case .callForSeer, .testify, .divination, .defend: nil
         }
     }
 }
 
 public enum Event: Sendable, Equatable {
     case morning(day: Int, victim: Int?)
+    /// 現場の手がかり
+    case evidence(Scenario.Trace)
     case speech(player: Int, move: Move, text: String)
     case votes([Int: Int])
     case executed(Int)

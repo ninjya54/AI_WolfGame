@@ -4,14 +4,39 @@ import Foundation
 public enum SpeechPrompt {
     /// 全員で同じ。変えると前回までの読み込み結果を使い回せなくなる
     public static let system = """
-        あなたは人狼ゲームの登場人物のセリフを書く脚本家です。
-        5人の中に人狼が1人います。昼は話し合って1人を投票で処刑し、夜は人狼が1人を襲います。占い師は毎晩1人が人狼かどうかを知ることができます。狂人は人間ですが人狼の味方で、占い師のふりをして嘘をつくことがあります。
+        あなたは、事件の起きた場所を舞台にした人狼ゲームの、登場人物のセリフを書く脚本家です。
+        5人の中に人狼が1人います。昼は話し合って1人を多数決で閉じ込め、夜は人狼が1人を襲います。占い師は毎晩1人が人狼かどうかを知ることができます。狂人は人間ですが人狼の味方で、占い師のふりをして嘘をつくことがあります。
         これまでの会話の続きとして、指定された人物のセリフを1つだけ書いてください。
-        - 日本語で1〜2文、60文字以内。話し言葉で書く
+        - 日本語で1〜2文、80文字以内。話し言葉で書く
+        - その人の立場、性格、相手との関係がにじむように書く。立場や性格をそのまま説明はしない
         - 「伝えること」の内容を必ず入れ、書かれていない事実は作らない
         - 前に出たセリフと同じ言い回しは使わない
         - 名前の見出し、かぎかっこ、説明、動作の描写は書かない
         """
+
+    /// 事件と、その場にいる人の立場・関係。会話の記録の前に置く
+    public static func background(_ state: GameState) -> String {
+        let scenario = state.scenario
+        let ids = state.players.map(\.id)
+        let ties = scenario.ties(among: ids).map { "- \(state.name($0.first))と\(state.name($0.second))：\($0.text)" }
+        return "【舞台】\(scenario.title)\n\(scenario.opening)\n【登場人物】\n"
+            + state.players.map { "- \($0.name)：\(scenario.part(of: $0.id).intro)" }.joined(separator: "\n")
+            + "\n【関係】\n" + (ties.isEmpty ? "- 全員が初対面" : ties.joined(separator: "\n"))
+    }
+
+    /// 手がかりと、当てはまる人（読む人によって解釈が分かれないよう、名前も言う）
+    static func text(of trace: Scenario.Trace, in state: GameState) -> String {
+        let names = state.players.filter { trace.fits.contains($0.id) }.map(\.name).joined(separator: "、")
+        return "\(trace.text)当てはまりそうなのは、\(names)です。"
+    }
+
+    /// 目撃の中身。AI の言い方に関係なく正しい
+    public static func text(of clue: Clue, in state: GameState) -> String { "昨夜、\(state.name(clue.target))が\(clue.what)" }
+
+    /// 自分についての目撃に、どう言い訳できるか
+    private static func excuse(of speaker: Player, against accuser: Int, in state: GameState) -> String? {
+        state.testimonies.last { $0.witness == accuser && $0.clue.target == speaker.id && $0.clue.isSuspicious }?.clue.excuse
+    }
 
     /// 公開された会話の記録。全員で同じ並びにし、後ろに足していくだけにする
     public static func log(_ state: GameState) -> [String] {
@@ -19,11 +44,12 @@ public enum SpeechPrompt {
             switch event {
             case .morning(let day, nil): "【司会】\(day)日目の朝です。話し合いを始めてください。"
             case .morning(let day, let victim?): "【司会】\(day)日目の朝です。昨夜、\(state.name(victim))が人狼に襲われました。"
+            case .evidence(let trace): "【司会】現場の手がかり：\(text(of: trace, in: state))"
             case .speech(let player, _, let text): "\(state.name(player))：\(text)"
             case .votes(let votes):
                 "【司会】投票結果：" + votes.sorted { $0.key < $1.key }
                     .map { "\(state.name($0.key))→\(state.name($0.value))" }.joined(separator: "、")
-            case .executed(let id): "【司会】\(state.name(id))が処刑されました。"
+            case .executed(let id): "【司会】多数決で、\(state.name(id))が\(state.scenario.jail)に閉じ込められました。"
             case .ended(let team): "【司会】\(team == .village ? "村人" : "人狼")チームの勝ちです。"
             }
         }
@@ -32,11 +58,31 @@ public enum SpeechPrompt {
     public static func instruction(_ state: GameState, speaker: Player, move: Move, rejected: Rejection? = nil) -> String {
         """
         次は「\(speaker.name)」のセリフです。
-        人物：\(speaker.persona)
+        口調：\(speaker.persona)
+        立場と内心：\(state.scenario.part(of: speaker.id).intro)\(state.scenario.part(of: speaker.id).acting)
         生きている人：\(state.alive.map(state.name).joined(separator: "、"))
-        伝えること：\(content(of: move, in: state, speaker: speaker))
+        伝えること：\(content(of: move, in: state, speaker: speaker))\(mentionsTie(move) ? relation(of: speaker, with: move.target, in: state) : "")
         \(speaker.name)のセリフだけを書いてください。
         """ + (rejected.map { "\n前の案「\($0.text)」は使えません（\($0.problems.map(\.rawValue).joined(separator: "、"))）。別の言い方で書き直してください。" } ?? "")
+    }
+
+    /// 意見を言うときだけ間柄に触れる（占い結果の一言では名前に触れず、目撃は見たことだけを話す）
+    private static func mentionsTie(_ move: Move) -> Bool {
+        switch move {
+        case .suspect, .trust, .defend, .declareVote: true
+        case .callForSeer, .testify, .divination: false
+        }
+    }
+
+    /// 名指しする相手との間柄。くどくならないよう、その相手に初めて触れるときだけ言わせる
+    private static func relation(of speaker: Player, with target: Int?, in state: GameState) -> String {
+        guard let target, let tie = state.scenario.ties.first(where: { $0.links(speaker.id, target) }) else { return "" }
+        let hasMentioned = state.events.contains {
+            if case .speech(speaker.id, let move, _) = $0 { mentionsTie(move) && move.target == target } else { false }
+        }
+        if hasMentioned { return "" }
+        return "。そして必ず、\(state.name(target))とは「\(tie.text)」という間柄"
+            + (tie.isFriendly ? "なので、できれば疑いたくないことも言う" : "で、前から思うところがあることも言う")
     }
 
     /// 点検に落ちた案。書き直しを頼むときに添える
@@ -54,16 +100,24 @@ public enum SpeechPrompt {
         switch move {
         case .callForSeer:
             return "占い師がいるなら名乗り出てほしいと、みんなに呼びかける"
+        case .testify(let clue):
+            let detail = text(of: clue, in: state)
+            return clue.isSuspicious
+                ? "「\(detail)」のを自分が見た、と話す。何をしていたのか\(state.name(clue.target))に聞く"
+                : "「\(detail)」のを自分が見た、と話す。だから\(state.name(clue.target))はあまり疑っていないと言う"
         case .divination:
             // 結果は announcement で言い終えている。見せると AI が言い直すので、内容は渡さない
-            return "大事な報告を言い終えたところ。自分を信じて話し合いを進めようと、みんなに短く一言だけ呼びかける。報告の中身や人の名前には触れない"
+            return "自分を信じて、みんなで落ち着いて考えようと、短く一言だけ呼びかける。人の名前、見たもの、知っていることには触れない"
         case .suspect(let id, let reason):
             guard let reason else { return "\(state.name(id))に、疑いを晴らせるならきちんと説明してほしいと迫る" }
             return "\(state.name(id))が怪しいと言う。理由：\(reason)"
         case .trust(let id, let reason):
             return "\(state.name(id))は信じてよいと思うと言う。理由：\(reason)"
         case .defend(let accuser, let charge):
-            return "\(state.name(accuser))に「\(charge)」と疑われた。それは違う、自分は人狼ではないと言い返す"
+            if let excuse = excuse(of: speaker, against: accuser, in: state) {
+                return "\(state.name(accuser))に「昨夜、\(charge)」と言われた。自分は「\(excuse)」で、人狼ではないと言い返す"
+            }
+            return "\(state.name(accuser))に「\(charge.replacingOccurrences(of: "自分", with: state.name(accuser)))」と疑われた。それは違う、自分は人狼ではないと言い返す"
         case .declareVote(let id, let reason):
             guard let reason else { return "今日は\(state.name(id))に投票すると、短く言い切る" }
             return "今日は\(state.name(id))に投票すると言う。理由：\(reason)"
@@ -85,12 +139,15 @@ public enum SpeechPrompt {
     /// AI のセリフが 2 回とも使えなかったときの文
     public static func fallback(_ state: GameState, speaker: Player, move: Move) -> String {
         switch move {
+        case .testify(let clue): "\(text(of: clue, in: state))のを見ました。"
         case .callForSeer: "占い師の人は、名乗り出てくれませんか。"
         case .divination(let result, let isFirstClaim):
             line(for: result, isFirstClaim: isFirstClaim, in: state, speaker: speaker)
         case .suspect(let id, _): "\(state.name(id))が怪しいと思います。"
         case .trust(let id, _): "\(state.name(id))は信じてよいと思います。"
-        case .defend(let id, _): "\(state.name(id))、それは違います。自分は人狼ではありません。"
+        case .defend(let id, _):
+            "\(state.name(id))、それは違います。" + (excuse(of: speaker, against: id, in: state).map { "\($0)です。" } ?? "")
+                + "自分は人狼ではありません。"
         case .declareVote(let id, _): "今日は\(state.name(id))に投票します。"
         }
     }
@@ -142,7 +199,7 @@ public enum SpeechCheck {
         if matches(text, "(私|わし|僕|うち|俺|自分)(は|が|こそ|こそが)(本物の|真の)?占い師(だ|や|じゃ|です|なん|として|。|！|$)") {
             found.append(.unwantedClaim)
         }
-        if matches(text, "(私|わし|僕|うち|俺|自分)(は|が|こそ|こそが)人狼(だ(?!と|って)|や(?!と|って|ない|あら)|じゃ(?!と|ない|なく)|です|なん|。|！|$)") {
+        if matches(text, "(私|わし|僕|うち|俺|自分)(は|が|こそ|こそが)人狼(だ(?!と|って)|や(?!と|って|ない|あら)|じゃ(?!と|ない|なく|ね|あり)|です|なん|。|！|$)") {
             found.append(.confession)
         }
         if matches(text, foreign) { found.append(.foreignText) }
@@ -188,7 +245,7 @@ public enum SpeechWriter {
         var rejected: [SpeechPrompt.Rejection] = []
         while rejected.count < maxAttempts {
             let raw = try await generate(
-                SpeechPrompt.log(state),
+                [SpeechPrompt.background(state)] + SpeechPrompt.log(state),
                 SpeechPrompt.instruction(state, speaker: speaker, move: move, rejected: rejected.last))
             let text = SpeechCheck.cleaned(raw, speaker: speaker)
             let problems = SpeechCheck.problems(in: text, move: move, state: state)

@@ -23,7 +23,8 @@ public struct HumanSeat {
 
     /// 人間が選べる行動
     /// - Parameter known: 本物の占い師が知っている結果。占い師でないなら nil で、好きな結果を騙れる
-    static func options(state: GameState, player: Int, known: [Divination]?) -> [Move] {
+    /// - Parameter clues: 話せる目撃。人狼と狂人には、嘘の目撃をいくつも渡す
+    static func options(state: GameState, player: Int, known: [Divination]?, clues: [Clue] = []) -> [Move] {
         let others = state.alive.filter { $0 != player }
         let told = state.claims.first { $0.player == player }?.results
         let toldTargets = (told ?? []).map(\.target)
@@ -31,10 +32,12 @@ public struct HumanSeat {
         let results = known ?? (toldTargets.count >= state.day ? [] : others.flatMap {
             [Divination(target: $0, isWolf: true), Divination(target: $0, isWolf: false)]
         })
-        let accuser = state.today.last { $0.move.accuses(player) }
-        return others.map { .suspect($0, reason: nil) }
+        let accuser = state.today.last { $0.move.pressures(player) }
+        let hasTestified = state.today.contains { if case .testify = $0.move { $0.player == player } else { false } }
+        return (hasTestified ? [] : clues.map { .testify($0) })
+            + others.map { .suspect($0, reason: nil) }
             + others.map { .trust($0, reason: "") }
-            + (accuser.map { [.defend(against: $0.player, charge: $0.move.reason ?? "人狼に違いない")] } ?? [])
+            + (accuser.map { [.defend(against: $0.player, charge: $0.move.charge)] } ?? [])
             + results.filter { !toldTargets.contains($0.target) }.map { .divination($0, isFirstClaim: told == nil) }
             + (state.claims.isEmpty ? [.callForSeer] : [])
     }

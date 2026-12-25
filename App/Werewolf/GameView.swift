@@ -10,7 +10,11 @@ struct GameView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let state = session.shown {
+            if let state = session.shown, state.events.isEmpty {
+                header
+                IntroView(state: state)
+                controls(state)
+            } else if let state = session.shown {
                 header
                 CastStrip(state: state)
                 StageView(state: state).frame(maxHeight: 420)
@@ -76,7 +80,7 @@ struct GameView: View {
             } else if session.isWaiting {
                 Button {} label: { HStack { ProgressView().tint(Palette.deep); Text("考えています") } }.disabled(true)
             } else {
-                Button("次へ") { session.next() }.accessibilityIdentifier("next")
+                Button(state.events.isEmpty ? "話し合いを始める" : "次へ") { session.next() }.accessibilityIdentifier("next")
             }
         }
         .buttonStyle(MainButton()).padding(14).background(Palette.deep)
@@ -97,6 +101,7 @@ private struct Line {
             speaker = "\(player.name)（\(move.mood(of: player).label)）"
             color = Look.of(id).color
             self.text = text
+            if case .testify(let clue) = move { fact = "\(player.name)の証言：\(SpeechPrompt.text(of: clue, in: state))" }
             if case .divination(let result, _) = move {
                 fact = "\(player.name)の主張：\(state.name(result.target))は\(result.isWolf ? "人狼" : "人狼ではない")"
             }
@@ -109,19 +114,19 @@ private struct Line {
             text = "\(team == .village ? "村人" : "人狼")チームの勝ちです。" + (role.team == team ? "あなたの勝ち！" : "あなたの負け…")
         } else {
             let log = SpeechPrompt.log(state).last?.replacingOccurrences(of: "【司会】", with: "")
-            text = log ?? "あなたの役職は「\(role.rawValue)」です。\(role.guide)"
+            text = log ?? ""
         }
     }
 }
 
-private extension Role {
+extension Role {
     var team: Team { self == .werewolf || self == .possessed ? .werewolf : .village }
 
     var guide: String {
         switch self {
         case .villager: "話を聞いて、誰が人狼かを見つけてください。"
         case .seer: "毎晩1人を占い、人狼かどうかを知ることができます。"
-        case .werewolf: "正体を隠し、処刑されないように話してください。毎晩1人を襲います。"
+        case .werewolf: "正体を隠し、閉じ込められないように話してください。毎晩1人を襲います。"
         case .possessed: "人間ですが、人狼が勝つとあなたの勝ちです。誰が人狼かは知りません。占い師のふりをして村を混乱させましょう。"
         }
     }
@@ -142,7 +147,7 @@ private struct CastStrip: View {
                         .background(Look.of(player.id).color).clipShape(.circle)
                         .grayscale(isOut ? 1 : 0).opacity(isOut ? 0.4 : 1)
                     Text(player.name).font(.caption.weight(isSpeaking ? .black : .medium))
-                    Text(isOut ? "脱落" : claimants.contains(player.id) ? "占い師？" : " ").font(.caption2)
+                    Text(isOut ? "脱落" : claimants.contains(player.id) ? "占い師？" : state.scenario.part(of: player.id).title).font(.caption2)
                 }
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(isSpeaking ? Palette.deep : Palette.soft)
@@ -163,6 +168,9 @@ private struct LogSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("事件と登場人物") {
+                    NavigationLink("もう一度読む") { IntroView(state: state).background(Palette.background).navigationTitle("事件と登場人物") }
+                }
                 if !divined.isEmpty {
                     Section("あなたの占い結果") {
                         ForEach(divined, id: \.target) { Text("\(state.name($0.target))：\($0.isWolf ? "人狼" : "人狼ではない")") }

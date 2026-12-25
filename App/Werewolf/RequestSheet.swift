@@ -109,18 +109,35 @@ private struct ActForm: View {
     private var candidates: [Move] { options.filter { $0.label == label } }
     private var targets: [Int] { candidates.compactMap(\.target).reduce(into: []) { if !$0.contains($1) { $0.append($1) } } }
     /// 本物の占い師は、占った結果しか言えない
-    private var isLie: Bool { label == "占い" && state.roles[GameSession.playerID] != .seer }
+    private var isLie: Bool {
+        switch label {
+        case "占い": state.roles[GameSession.playerID] != .seer
+        case "証言": candidates.count > 1
+        default: false
+        }
+    }
 
     private var move: Move? {
         if candidates.count == 1 { return candidates[0] }
         return candidates.first { option in
             guard option.target == target else { return false }
             if isLie, case .divination(let result, _) = option { return result.isWolf == saysWolf }
+            if isLie, case .testify(let clue) = option { return clue.isSuspicious == saysWolf }
             return true
         }
     }
 
+    /// 村人と占い師が、本当に見たこと
+    private var sighting: String? {
+        let clues = options.compactMap { if case .testify(let clue) = $0 { clue } else { nil } }
+        return clues.count == 1 ? SpeechPrompt.text(of: clues[0], in: state) : nil
+    }
+
     var body: some View {
+        if let sighting {
+            Text("あなたが見たこと：\(sighting)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.deep)
+                .padding(.horizontal, 12).padding(.vertical, 8).background(Palette.ink, in: .rect(cornerRadius: 10))
+        }
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
             ForEach(labels, id: \.self) { item in
                 Button(item == "占い" ? "占い結果" : item) {
@@ -132,10 +149,10 @@ private struct ActForm: View {
         }
         if candidates.count > 1 {
             if isLie {
-                Text("占い師のふりをして、嘘の結果を言います。").font(.footnote).foregroundStyle(Palette.soft)
+                Text(label == "証言" ? "見てもいないことを、見たと言います。" : "占い師のふりをして、嘘の結果を言います。").font(.footnote).foregroundStyle(Palette.soft)
                 Picker("結果", selection: $saysWolf) {
-                    Text("人狼ではない").tag(false)
-                    Text("人狼").tag(true)
+                    Text(label == "証言" ? "怪しくない" : "人狼ではない").tag(false)
+                    Text(label == "証言" ? "怪しい" : "人狼").tag(true)
                 }
                 .pickerStyle(.segmented)
             }

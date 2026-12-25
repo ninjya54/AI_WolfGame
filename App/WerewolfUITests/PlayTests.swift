@@ -43,7 +43,7 @@ nonisolated final class PlayTests: XCTestCase {
         let app = XCUIApplication()
         app.launch()
         let start = app.buttons["start"]
-        try XCTSkipUnless(start.waitForExistence(timeout: 60), "モデルが入っていない")
+        try XCTSkipUnless(start.waitForExistence(timeout: 60), "この端末向けのモデルが入っていない（シミュレータは Mac のメモリで選ぶ）")
         start.tap()
 
         var seen: Set<String> = []
