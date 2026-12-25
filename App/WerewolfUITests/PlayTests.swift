@@ -102,10 +102,16 @@ nonisolated final class PlayTests: XCTestCase {
                 let title = app.buttons["ask"].label
                 app.buttons["ask"].tap()
                 XCTAssertTrue(app.buttons["submit"].waitForExistence(timeout: 5))
+                // 決められないあいだは、次にすることが必ず出ている
+                XCTAssertFalse(app.buttons["submit"].isEnabled)
+                XCTAssertTrue(app.descendants(matching: .any)["guide"].exists)
+                shoot("choose-\(title)")
                 let kinds = app.buttons.matching(identifier: "kind")
                 if kinds.count > 0 { kinds.element(boundBy: turns % kinds.count).tap() }
                 let target = app.buttons.matching(identifier: "target").firstMatch
                 if target.exists { target.tap() }
+                XCTAssertTrue(app.buttons["submit"].isEnabled)
+                XCTAssertFalse(app.descendants(matching: .any)["guide"].exists)
                 shoot("ask-\(title)")
                 app.buttons["submit"].tap()
                 if app.staticTexts["わかった"].exists || app.buttons["わかった"].exists {

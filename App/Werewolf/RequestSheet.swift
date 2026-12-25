@@ -16,26 +16,54 @@ struct RequestSheet: View {
     let reply: (GameSession.Answer) -> Void
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text(request.title).font(.title2.weight(.black))
-                switch request {
-                case .act(let state, let options): ActForm(state: state, options: options, reply: reply)
-                case .vote(let state):
-                    TargetForm(
-                        state: state, candidates: state.alive.filter { $0 != GameSession.playerID }, action: "投票する",
-                        revealsTeam: false, reply: reply)
-                case .night(let state, let candidates):
-                    let isSeer = state.roles[GameSession.playerID] == .seer
-                    TargetForm(state: state, candidates: candidates, action: isSeer ? "占う" : "襲う", revealsTeam: isSeer, reply: reply)
-                }
+        Group {
+            switch request {
+            case .act(let state, let options): ActForm(title: request.title, state: state, options: options, reply: reply)
+            case .vote(let state):
+                TargetForm(
+                    title: request.title, note: "人狼だと思う人に投票します。いちばん票を集めた人が閉じ込められます。",
+                    state: state, candidates: state.alive.filter { $0 != GameSession.playerID }, action: "投票する",
+                    revealsTeam: false, reply: reply)
+            case .night(let state, let candidates):
+                let isSeer = state.roles[GameSession.playerID] == .seer
+                TargetForm(
+                    title: request.title,
+                    note: isSeer ? "選んだ人が人狼かどうか、あなただけにわかります。" : "選んだ人は、次の朝にいなくなります。",
+                    state: state, candidates: candidates, action: isSeer ? "占う" : "襲う", revealsTeam: isSeer, reply: reply)
             }
-            .padding(20)
         }
         .foregroundStyle(Palette.ink).fontDesign(.rounded)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
         .presentationBackground(Palette.background)
         .preferredColorScheme(.dark)
+    }
+}
+
+/// 中身はスクロールし、決めるボタンと「次にすること」はいつも下に見せる
+private struct SheetPage<Content: View, Footer: View>: View {
+    let title: String
+    /// まだ決められないときの案内。nil なら決められる
+    let guide: String?
+    @ViewBuilder let content: Content
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(title).font(.title2.weight(.black)).accessibilityAddTraits(.isHeader)
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 10) {
+                if let guide {
+                    Label(guide, systemImage: "hand.tap").font(.subheadline.weight(.bold)).accessibilityIdentifier("guide")
+                }
+                footer
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity).background(Palette.deep)
+        }
     }
 }
 
@@ -67,6 +95,8 @@ private struct TargetPicker: View {
 }
 
 private struct TargetForm: View {
+    let title: String
+    let note: String
     let state: GameState
     let candidates: [Int]
     let action: String
@@ -77,26 +107,30 @@ private struct TargetForm: View {
     @State private var isRevealed = false
 
     var body: some View {
-        if isRevealed, let target {
-            let isWolf = state.roles[target] == .werewolf
-            HStack(spacing: 16) {
-                FigureView(id: target).frame(width: 110)
-                Text("\(state.name(target))は\(isWolf ? "人狼です" : "人狼ではありません")").font(.title3.weight(.bold))
+        SheetPage(title: title, guide: target == nil ? "相手を1人選んでください" : nil) {
+            if isRevealed, let target {
+                HStack(spacing: 16) {
+                    FigureView(id: target).frame(width: 110)
+                    Text("\(state.name(target))は\(state.roles[target] == .werewolf ? "人狼です" : "人狼ではありません")")
+                        .font(.title3.weight(.bold))
+                }
+            } else {
+                Text(note).font(.subheadline).foregroundStyle(Palette.soft)
+                TargetPicker(state: state, candidates: candidates, selection: $target)
             }
-            Button("わかった") { reply(.target(target)) }.buttonStyle(MainButton()).accessibilityIdentifier("submit")
-                .interactiveDismissDisabled()
-        } else {
-            TargetPicker(state: state, candidates: candidates, selection: $target)
-            Button(action) {
+        } footer: {
+            Button(isRevealed ? "わかった" : action) {
                 guard let target else { return }
-                if revealsTeam { isRevealed = true } else { reply(.target(target)) }
+                if revealsTeam, !isRevealed { isRevealed = true } else { reply(.target(target)) }
             }
             .buttonStyle(MainButton()).disabled(target == nil).accessibilityIdentifier("submit")
         }
+        .interactiveDismissDisabled(isRevealed)
     }
 }
 
 private struct ActForm: View {
+    let title: String
     let state: GameState
     let options: [Move]
     let reply: (GameSession.Answer) -> Void
@@ -133,26 +167,72 @@ private struct ActForm: View {
         return clues.count == 1 ? SpeechPrompt.text(of: clues[0], in: state) : nil
     }
 
+    private var guide: String? {
+        if label == nil { return "上から、することを1つ選んでください" }
+        return move == nil ? "相手を1人選んでください" : nil
+    }
+
+    private func explanation(of label: String) -> String {
+        switch label {
+        case "証言": sighting == nil ? "見てもいないことを、見たと言う（嘘）" : "あなたが昨夜見たことを、みんなに話す"
+        case "疑う": "怪しいと思う人を1人、名指しする"
+        case "信じる": "信じられると思う人を1人、かばう"
+        case "言い返す": "疑われたので、自分は人狼ではないと言う"
+        case "占い": state.roles[GameSession.playerID] == .seer ? "占い師だと名乗って、占った結果を話す" : "占い師のふりをして、結果を言う（嘘）"
+        default: "占い師に、名乗り出てほしいと頼む"
+        }
+    }
+
     var body: some View {
-        if let sighting {
-            Text("あなたが見たこと：\(sighting)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.deep)
-                .padding(.horizontal, 12).padding(.vertical, 8).background(Palette.ink, in: .rect(cornerRadius: 10))
-        }
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
-            ForEach(labels, id: \.self) { item in
-                Button(item == "占い" ? "占い結果" : item) {
-                    label = item
-                    target = nil
-                }
-                .buttonStyle(SubButton(isSelected: label == item)).accessibilityIdentifier("kind")
+        SheetPage(title: title, guide: guide) {
+            if let sighting {
+                Text("あなたが見たこと：\(sighting)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.deep)
+                    .padding(.horizontal, 12).padding(.vertical, 8).background(Palette.ink, in: .rect(cornerRadius: 10))
             }
+            ForEach(labels, id: \.self) { item in
+                choice(item)
+                if label == item { details }
+            }
+        } footer: {
+            Button("発言する") {
+                guard let move else { return }
+                reply(.speak(move, HumanSeat.cleaned(text, limit: GameSession.textLimit)))
+            }
+            .buttonStyle(MainButton()).disabled(move == nil).accessibilityIdentifier("submit")
+            Button("何も言わずに次へ進む") { reply(.pass) }.buttonStyle(SubButton()).accessibilityIdentifier("pass")
         }
+    }
+
+    private func choice(_ item: String) -> some View {
+        let isSelected = label == item
+        return Button {
+            label = item
+            target = nil
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle").accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item == "占い" ? "占い結果を言う" : item == "証言" ? "証言する" : item).font(.headline)
+                    Text(explanation(of: item)).font(.subheadline).opacity(0.85)
+                }
+                .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+            .background(isSelected ? Palette.ink : Palette.button, in: .rect(cornerRadius: 14))
+            .foregroundStyle(isSelected ? Palette.deep : Palette.ink)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("kind")
+    }
+
+    /// 選んだ行動のすぐ下に、相手と、実際に言うセリフを出す
+    @ViewBuilder private var details: some View {
         if candidates.count > 1 {
             if isLie {
-                Text(label == "証言" ? "見てもいないことを、見たと言います。" : "占い師のふりをして、嘘の結果を言います。").font(.footnote).foregroundStyle(Palette.soft)
-                Picker("結果", selection: $saysWolf) {
-                    Text(label == "証言" ? "怪しくない" : "人狼ではない").tag(false)
-                    Text(label == "証言" ? "怪しい" : "人狼").tag(true)
+                Picker("言う内容", selection: $saysWolf) {
+                    Text(label == "証言" ? "怪しくなかった" : "人狼ではない").tag(false)
+                    Text(label == "証言" ? "怪しかった" : "人狼だ").tag(true)
                 }
                 .pickerStyle(.segmented)
             }
@@ -160,17 +240,12 @@ private struct ActForm: View {
         }
         if let move, let me = state.players.first(where: { $0.id == GameSession.playerID }) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(SpeechPrompt.fallback(state, speaker: me, move: move)).font(.headline)
+                Text("あなたのセリフ").font(.footnote.weight(.bold)).foregroundStyle(Palette.soft)
+                Text("「\(SpeechPrompt.fallback(state, speaker: me, move: move))」").font(.headline).accessibilityIdentifier("preview")
                 TextField("続けてひとこと（書かなくてもよい）", text: $text, axis: .vertical).textFieldStyle(PlainField())
                 Text("\(GameSession.textLimit)文字まで。AIの判断に影響するのは、上で選んだ内容だけです。")
                     .font(.footnote).foregroundStyle(Palette.soft)
             }
         }
-        Button("発言する") {
-            guard let move else { return }
-            reply(.speak(move, HumanSeat.cleaned(text, limit: GameSession.textLimit)))
-        }
-        .buttonStyle(MainButton()).disabled(move == nil).accessibilityIdentifier("submit")
-        Button("黙って聞く") { reply(.pass) }.buttonStyle(SubButton()).accessibilityIdentifier("pass")
     }
 }
