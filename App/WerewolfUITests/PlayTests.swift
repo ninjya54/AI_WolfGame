@@ -37,6 +37,40 @@ nonisolated final class PlayTests: XCTestCase {
         XCTAssertTrue(ready, "ダウンロードか読み込みが終わらない")
     }
 
+    /// 説明の画面からは、確認なしでタイトルに戻れる。始めたあとは × で確認が出る
+    @MainActor
+    func testLeavingFromIntroAndFromGame() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let start = app.buttons["start"]
+        try XCTSkipUnless(start.waitForExistence(timeout: 60), "この端末向けのモデルが入っていない（シミュレータは Mac のメモリで選ぶ）")
+        start.tap()
+        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["やめる"].exists)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "intro"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["back"].tap()
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        start.tap()
+        XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 10))
+        if app.buttons["ask"].waitForExistence(timeout: 2) {
+            // 占い師は、話し合いの前に 1 人を占う
+            app.buttons["ask"].tap()
+            app.buttons.matching(identifier: "target").firstMatch.tap()
+            app.buttons["submit"].tap()
+            XCTAssertTrue(app.staticTexts["わかった"].waitForExistence(timeout: 5) || app.buttons["submit"].exists)
+            app.buttons["submit"].tap()
+        } else {
+            app.buttons["next"].tap()
+        }
+        XCTAssertTrue(app.buttons["やめる"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["back"].exists)
+        app.buttons["やめる"].tap()
+        XCTAssertTrue(app.staticTexts["このゲームをやめますか？"].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testPlayOneGameToTheEnd() throws {
         continueAfterFailure = false

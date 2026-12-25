@@ -40,7 +40,12 @@ struct GameView: View {
 
     private var header: some View {
         HStack {
-            Button("やめる", systemImage: "xmark") { confirmsQuit = true }.labelStyle(.iconOnly)
+            if session.shown?.events.isEmpty == true {
+                // まだ始まっていないので、確認せずに戻る
+                Button("タイトルへ", action: quit).accessibilityIdentifier("back")
+            } else {
+                Button("やめる", systemImage: "xmark") { confirmsQuit = true }.labelStyle(.iconOnly)
+            }
             Spacer()
             Text("あなたは\(session.role?.rawValue ?? "")").font(.subheadline.weight(.bold)).accessibilityIdentifier("role")
             Spacer()
