@@ -1,0 +1,74 @@
+name: Werewolf
+options:
+  bundleIdPrefix: com.utsugumi
+  deploymentTarget:
+    iOS: "26.0"
+  developmentLanguage: ja
+configFiles:
+  Debug: Base.xcconfig
+  Release: Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    TARGETED_DEVICE_FAMILY: "1,2"
+    CODE_SIGN_STYLE: Automatic
+packages:
+  Werewolf:
+    path: ..
+  CompanionCore:
+    path: ../../AI_LLM/Packages/CompanionCore
+  LocalLLMKit:
+    path: ../../AI_LLM/Packages/LocalLLMKit
+targets:
+  Werewolf:
+    type: application
+    platform: iOS
+    sources: [Werewolf]
+    dependencies:
+      - package: Werewolf
+        product: WerewolfCore
+      - package: CompanionCore
+      - package: LocalLLMKit
+    entitlements:
+      path: Werewolf/Werewolf.entitlements
+      properties:
+        # 3GB あまりのモデルを読み込むため
+        com.apple.developer.kernel.increased-memory-limit: true
+    info:
+      path: Werewolf/Info.plist
+      properties:
+        CFBundleDisplayName: AI人狼
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.utsugumi.aiwerewolf
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  WerewolfUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [WerewolfUITests]
+    dependencies:
+      - target: Werewolf
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Werewolf:
+    build:
+      targets:
+        Werewolf: all
+        WerewolfUITests: [test]
+    test:
+      targets: [WerewolfUITests]

@@ -1,0 +1,2 @@
+// 署名のチーム ID は公開しない。private/Signing.xcconfig に DEVELOPMENT_TEAM = … と書く（なくてもシミュレータでは動く）
+#include? "../private/Signing.xcconfig"

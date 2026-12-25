@@ -1,0 +1,22 @@
+# AI人狼（仮）
+
+端末の中だけで動くAIと遊ぶ、人狼ゲームのiPhone・iPadアプリです（開発中）。
+
+- あなた1人と、AIの4人で対戦します。
+- 誰を疑うか、投票、占い、勝敗はコードが決め、AIはセリフだけを書きます。
+- AIモデル（Gemma 4 E2B または E4B）は、初回の起動時に Hugging Face から取得します。会話は端末の外に送りません。
+
+## 構成
+
+| 場所 | 中身 |
+|---|---|
+| `Sources/WerewolfCore` | ゲームの進行、AIの作戦、セリフの指示と点検 |
+| `Sources/WerewolfSim` | Mac でAIだけの試合を流す道具 |
+| `App` | iPhone・iPad アプリ（XcodeGen） |
+| `Tests` | 進行のテスト |
+
+## ビルドについて
+
+推論に使うパッケージ（`../AI_LLM/Packages` の CompanionCore と LocalLLMKit）は公開していないため、このリポジトリだけではビルドできません。
+
+パッケージがある環境では、`App` で `xcodegen generate` を実行し、`Werewolf.xcodeproj` を開きます（iOS 26 以降、メモリ 8GB 以上）。実機に入れるには、`private/Signing.xcconfig` に `DEVELOPMENT_TEAM = チームID` を書きます。

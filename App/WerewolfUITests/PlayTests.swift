@@ -1,0 +1,91 @@
+import XCTest
+
+/// 本物のモデルで 1 試合を最後まで遊ぶ（先にモデルを端末に入れておく）
+nonisolated final class PlayTests: XCTestCase {
+    /// モデルがないときは、容量と必須である理由を示し、OK だけを出す（押すと本当に取得が始まるので、押さない）
+    @MainActor
+    func testDownloadNoticeHasOnlyOK() throws {
+        let app = XCUIApplication()
+        app.launch()
+        let alert = app.alerts.firstMatch
+        if !alert.waitForExistence(timeout: 10) {
+            XCTAssertTrue(app.buttons["start"].waitForExistence(timeout: 60), "案内もゲーム開始のボタンも出ない")
+            throw XCTSkip("モデルが入っている")
+        }
+        XCTAssertEqual(alert.buttons.count, 1)
+        XCTAssertTrue(alert.buttons["OK"].exists)
+        XCTAssertTrue(alert.staticTexts.allElementsBoundByIndex.contains { $0.label.contains("GB") && $0.label.contains("必須") })
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "download-notice"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// 数 GB を本当に取得するので、TEST_RUNNER_DOWNLOAD=1 を付けて頼んだときだけ動かす
+    @MainActor
+    func testDownloadToReady() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["DOWNLOAD"] == "1", "取得は頼まれたときだけ")
+        let app = XCUIApplication()
+        app.launch()
+        let ok = app.alerts.buttons["OK"]
+        if ok.waitForExistence(timeout: 10) { ok.tap() }
+        let ready = app.buttons["start"].waitForExistence(timeout: 2_400)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "download-result"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(ready, "ダウンロードか読み込みが終わらない")
+    }
+
+    @MainActor
+    func testPlayOneGameToTheEnd() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let start = app.buttons["start"]
+        try XCTSkipUnless(start.waitForExistence(timeout: 60), "モデルが入っていない")
+        start.tap()
+
+        var seen: Set<String> = []
+        func shoot(_ name: String) {
+            guard seen.insert(name).inserted else { return }
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        let deadline = Date.now.addingTimeInterval(1_200)
+        var turns = 0
+        while Date.now < deadline {
+            if app.buttons["finish"].exists {
+                shoot("end")
+                XCTAssertGreaterThan(turns, 0)
+                app.buttons["finish"].tap()
+                XCTAssertTrue(start.waitForExistence(timeout: 5))
+                return
+            }
+            if app.buttons["ask"].exists {
+                let title = app.buttons["ask"].label
+                app.buttons["ask"].tap()
+                XCTAssertTrue(app.buttons["submit"].waitForExistence(timeout: 5))
+                let kinds = app.buttons.matching(identifier: "kind")
+                if kinds.count > 0 { kinds.element(boundBy: turns % kinds.count).tap() }
+                let target = app.buttons.matching(identifier: "target").firstMatch
+                if target.exists { target.tap() }
+                shoot("ask-\(title)")
+                app.buttons["submit"].tap()
+                if app.staticTexts["わかった"].exists || app.buttons["わかった"].exists {
+                    shoot("divined")
+                    app.buttons["submit"].tap()
+                }
+                turns += 1
+            } else if app.buttons["next"].exists {
+                shoot("scene-\(seen.count)")
+                app.buttons["next"].tap()
+            } else {
+                _ = app.buttons["next"].waitForExistence(timeout: 1)
+            }
+        }
+        XCTFail("時間内に終わらなかった")
+    }
+}

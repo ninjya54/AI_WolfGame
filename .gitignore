@@ -1,0 +1,21 @@
+# 公開リポジトリなので、載せるものだけを下に並べる。並べていないものは、すべて非公開のまま手元に残る
+/*
+!/.gitignore
+!/README.md
+!/Package.swift
+!/Package.resolved
+!/App/
+!/Sources/
+!/Tests/
+
+# 載せるフォルダの中でも除くもの
+/App/*.xcodeproj/
+/App/build/
+.build/
+.DS_Store
+xcuserdata/
+*.gguf
+*.p8
+*.p12
+*.mobileprovision
+.env*
