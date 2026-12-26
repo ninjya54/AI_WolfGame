@@ -44,7 +44,7 @@ public struct SeerVoice: Sendable, Equatable {
 }
 
 /// セリフに付けるマーク。公開された行動だけから決めるので、役職は表れない
-public enum Mood: Sendable { case anger, sweat, doubt, trust, seer, vote }
+public enum Mood: Sendable { case anger, sweat, doubt, trust, seer, reply }
 
 public struct Divination: Sendable, Hashable {
     public let target: Int
@@ -66,9 +66,12 @@ public enum Move: Sendable, Hashable {
     /// `reason` が nil なら、今日すでに理由を言った相手
     case suspect(Int, reason: String?)
     case trust(Int, reason: String)
-    /// 疑われて言い返す。`charge` は相手が挙げた理由
-    case defend(against: Int, charge: String)
-    case declareVote(Int, reason: String?)
+    /// 疑われて言い返す。`charge` は相手が挙げた理由、`view` は一緒に何か聞かれたときに言える自分の考え
+    case defend(against: Int, charge: String, view: String? = nil)
+    /// 直前の発言への賛成・反対
+    case react(to: Int, agrees: Bool, reason: String)
+    /// 人間が自由に書いた言葉への返事。`view` は聞かれたときに言える自分の考え
+    case answer(to: Int, view: String)
 
     /// この発言が名指しする相手
     public var target: Int? {
@@ -76,7 +79,23 @@ public enum Move: Sendable, Hashable {
         case .callForSeer: nil
         case .testify(let clue): clue.target
         case .divination(let result, _): result.target
-        case .suspect(let id, _), .trust(let id, _), .defend(let id, _), .declareVote(let id, _): id
+        case .suspect(let id, _), .trust(let id, _), .defend(let id, _, _), .react(let id, _, _), .answer(let id, _): id
+        }
+    }
+
+    /// 占い師が名乗って返す場面か
+    var invitesSeer: Bool {
+        switch self {
+        case .callForSeer, .divination: true
+        default: false
+        }
+    }
+
+    /// 直前の発言への返事か（相手が明らかなので、名前を呼ばなくてもよい）
+    var isReply: Bool {
+        switch self {
+        case .defend, .react, .answer: true
+        case .callForSeer, .testify, .divination, .suspect, .trust: false
         }
     }
 
@@ -84,7 +103,8 @@ public enum Move: Sendable, Hashable {
     func accuses(_ player: Int) -> Bool {
         switch self {
         case .divination(let result, _): result.target == player && result.isWolf
-        case .suspect(let id, _), .declareVote(let id, _): id == player
+        case .suspect(let id, _): id == player
+        case .react(let id, let agrees, _): id == player && !agrees
         default: false
         }
     }
@@ -111,16 +131,17 @@ public enum Move: Sendable, Hashable {
         case .divination: .seer
         case .trust: .trust
         case .defend: speaker.isHotheaded ? .anger : .sweat
-        case .declareVote: .vote
+        case .react(_, let agrees, _): agrees ? .trust : .doubt
+        case .answer: .reply
         }
     }
 
-    /// 疑う・信じる・投票する理由
+    /// 疑う・信じる・返事をする理由
     var reason: String? {
         switch self {
-        case .suspect(_, let reason), .declareVote(_, let reason): reason
-        case .trust(_, let reason): reason
-        case .callForSeer, .testify, .divination, .defend: nil
+        case .suspect(_, let reason): reason
+        case .trust(_, let reason), .react(_, _, let reason): reason
+        case .callForSeer, .testify, .divination, .defend, .answer: nil
         }
     }
 }

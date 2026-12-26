@@ -3,7 +3,8 @@ import Foundation
 import LocalLLMKit
 import WerewolfCore
 
-// 使い方: swift run -c release WerewolfSim <qwen|gemma|gemma-e4b> [試合数]
+// 使い方: swift run -c release WerewolfSim <qwen|gemma|gemma-e4b> [試合数] [me]
+// me を付けると、決まった質問をする人間役（ハル）が 1 人入る。人間への返事を読むために使う
 // 同じ種の試合は展開が同じなので、モデルごとのセリフだけを見比べられる。記録は private/reports/ に書く
 
 let models: [String: ModelDescriptor] = [
@@ -83,6 +84,18 @@ if !FileManager.default.fileExists(atPath: link.path) {
 try await registry.register(id: descriptor.id, directory: linked, files: [file])
 let engine = try await LocalEngineProvider(registry: registry).chatEngine(for: descriptor)
 
+let questions = ["昨夜はどこにいたの？", "今いちばん怪しいのは誰だと思う？", "どうしてそう言えるの？", "ちょっと怖くなってきたね。", "みんなはどう思う？"]
+let me = Player(id: 5, name: "ハル", persona: "")
+let seat = HumanSeat(
+    id: me.id,
+    act: { state, options in
+        let turn = state.events.count
+        let move = options[turn * 7 % options.count]
+        return (move, SpeechPrompt.fallback(state, speaker: me, move: move) + questions[turn % questions.count])
+    },
+    vote: { state in state.alive.first { $0 != me.id }! }, night: { $1[0] })
+let hasHuman = arguments.contains("me")
+
 let settings = GenerationSettings(temperature: 0.8, maxResponseTokens: 120, thinkingEnabled: false)
 var allSpeeches: [[Attempt]] = []
 var transcript = ""
@@ -92,8 +105,8 @@ for seed in 1...games {
     transcript += "\n## 試合 \(seed)：\(scenario.title)\n\n"
     var notes: [String] = []
     var random = SeededGenerator(seed: UInt64(seed))
-    let players = Player.cast(for: scenario, count: 5, using: &random)
-    let end = try await GameRunner(scenario: scenario, players: players, seed: UInt64(seed)).run { state, speaker, move in
+    let players = Player.cast(for: scenario, count: hasHuman ? 4 : 5, guest: hasHuman ? me.name : "", using: &random) + (hasHuman ? [me] : [])
+    let end = try await GameRunner(scenario: scenario, players: players, seed: UInt64(seed)).run(human: hasHuman ? seat : nil) { state, speaker, move in
         var runs: [(seconds: Double, usage: GenerationUsage?)] = []
         let written = try await SpeechWriter.write(state, speaker: speaker, move: move) { history, prompt in
             let start = ContinuousClock.now
@@ -118,7 +131,7 @@ for seed in 1...games {
     var remaining = notes[...]
     for (event, line) in zip(end.events, SpeechPrompt.log(end)) {
         transcript += "- \(line)\n"
-        if case .speech = event { transcript += remaining.popFirst() ?? "" }
+        if case .speech(let id, _, _) = event, !hasHuman || id != me.id { transcript += remaining.popFirst() ?? "" }
     }
     print("試合 \(seed) 終了")
 }

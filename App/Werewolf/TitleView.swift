@@ -4,6 +4,7 @@ import WerewolfCore
 struct TitleView: View {
     let model: ModelStore
     let start: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 開くたびに違う顔ぶれを見せる
     @State private var cast = CastMember.all.shuffled().prefix(5).enumerated().map { Player(id: $0.offset, name: "", member: $0.element) }
     @AppStorage("playerName") private var name = "ハル"
@@ -16,7 +17,8 @@ struct TitleView: View {
                     HStack(spacing: -34) { ForEach(cast) { FigureView(player: $0) } }
                         .padding(.horizontal, 4)
                 }
-                .frame(height: 260)
+                // これより高いと、名前の欄がキーボードに隠れる
+                .frame(height: 215)
                 .clipShape(.rect(cornerRadius: 28))
                 VStack(spacing: 8) {
                     Text("AI人狼").font(.largeTitle.weight(.black))
@@ -27,6 +29,8 @@ struct TitleView: View {
             }
             .padding(20)
         }
+        // ふだんは 1 画面に収まるので動かさない。文字をとても大きくしているときだけ送れる
+        .scrollDisabled(!typeSize.isAccessibilitySize)
         // AI がないと遊べないので、取り消しは置かず OK だけにする
         .alert("AIモデルのダウンロードが必要です", isPresented: .constant(isMissing)) {
             Button("OK") { model.startDownload() }

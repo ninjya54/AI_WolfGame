@@ -37,6 +37,34 @@ nonisolated final class PlayTests: XCTestCase {
         XCTAssertTrue(ready, "ダウンロードか読み込みが終わらない")
     }
 
+    /// 横に回しても、横のまま開き直しても、縦長のまま
+    @MainActor
+    func testStaysPortrait() throws {
+        let app = XCUIApplication()
+        app.launch()
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let start = app.buttons["start"]
+        try XCTSkipUnless(start.waitForExistence(timeout: 60), "この端末向けのモデルが入っていない（シミュレータは Mac のメモリで選ぶ）")
+        func check(_ name: String) {
+            sleep(2)
+            // iPad の座標は端末と一緒に回る。画面が縦のままなら、横長のはずのボタンが縦長に見える
+            let window = app.windows.firstMatch.frame
+            XCTAssertTrue(window.width < window.height || start.frame.width < start.frame.height, "\(name) \(window) \(start.frame)")
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        check("left")
+        XCUIDevice.shared.orientation = .landscapeRight
+        check("right")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(start.waitForExistence(timeout: 60))
+        check("launched")
+    }
+
     /// 説明の画面からは、確認なしでタイトルに戻れる。始めたあとは × で確認が出る
     @MainActor
     func testLeavingFromIntroAndFromGame() throws {
@@ -44,6 +72,24 @@ nonisolated final class PlayTests: XCTestCase {
         app.launch()
         let start = app.buttons["start"]
         try XCTSkipUnless(start.waitForExistence(timeout: 60), "この端末向けのモデルが入っていない（シミュレータは Mac のメモリで選ぶ）")
+        // タイトルは指で動かしても動かない。名前を入れている間も同じ
+        let name = app.textFields["name"]
+        func drag() {
+            let top = name.frame.minY
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)))
+            XCTAssertEqual(name.frame.minY, top, accuracy: 1)
+        }
+        drag()
+        name.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertLessThan(name.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        drag()
+        let title = XCTAttachment(screenshot: app.screenshot())
+        title.name = "title"
+        title.lifetime = .keepAlways
+        add(title)
+        name.typeText("\n")
         start.tap()
         XCTAssertTrue(app.buttons["back"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["やめる"].exists)
@@ -154,6 +200,7 @@ nonisolated final class PlayTests: XCTestCase {
                 let title = app.buttons["ask"].label
                 app.buttons["ask"].tap()
                 XCTAssertTrue(app.buttons["submit"].waitForExistence(timeout: 5))
+                if title == "あなたの番です" { XCTAssertTrue(app.staticTexts["said"].exists) }
                 // 決められないあいだは、次にすることが必ず出ている
                 XCTAssertFalse(app.buttons["submit"].isEnabled)
                 XCTAssertTrue(app.descendants(matching: .any)["guide"].exists)

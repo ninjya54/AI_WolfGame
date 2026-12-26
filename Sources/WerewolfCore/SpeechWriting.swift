@@ -6,7 +6,7 @@ public enum SpeechPrompt {
     public static let system = """
         あなたは、事件の起きた場所を舞台にした人狼ゲームの、登場人物のセリフを書く脚本家です。
         5人の中に人狼が1人います。昼は話し合って1人を多数決で閉じ込め、夜は人狼が1人を襲います。占い師は毎晩1人が人狼かどうかを知ることができます。狂人は人間ですが人狼の味方で、占い師のふりをして嘘をつくことがあります。
-        これまでの会話の続きとして、指定された人物のセリフを1つだけ書いてください。
+        これまでの会話の続きとして、指定された人物のセリフを1つだけ書いてください。会話なので、直前の発言を聞いたうえで話しているように書きます。
         - 日本語で1〜2文、80文字以内。話し言葉で書く
         - その人の立場、性格、相手との関係がにじむように書く。立場や性格をそのまま説明はしない
         - 「伝えること」の内容を必ず入れ、書かれていない事実は作らない
@@ -61,16 +61,29 @@ public enum SpeechPrompt {
         口調：\(speaker.persona)
         立場と内心：\(state.scenario.part(of: speaker.id).intro)\(state.scenario.part(of: speaker.id).acting)
         生きている人：\(state.alive.map(state.name).joined(separator: "、"))
+        \(lead(of: move, in: state, speaker: speaker))
         伝えること：\(content(of: move, in: state, speaker: speaker))\(mentionsTie(move) ? relation(of: speaker, with: move.target, in: state) : "")
         \(speaker.name)のセリフだけを書いてください。
         """ + (rejected.map { "\n前の案「\($0.text)」は使えません（\($0.problems.map(\.rawValue).joined(separator: "、"))）。別の言い方で書き直してください。" } ?? "")
     }
 
+    /// 直前の発言とのつながり。何に返しているのかを、はっきり見せる
+    private static func lead(of move: Move, in state: GameState, speaker: Player) -> String {
+        guard let last = state.lastSpeech else { return "場面：話を切り出す" }
+        if last.player == speaker.id { return "場面：自分の話に続けて、もう1つ話す" }
+        let said = "直前の発言：\(state.name(last.player))「\(last.text)」"
+        if move.isReply { return said + "\n場面：\(state.name(last.player))に面と向かって返事をする。相手の言葉を受けた一言から始め、相手の言ったことをくり返さない" }
+        if let target = move.target, target == last.player || target == last.move.target {
+            return said + "\n場面：この話を受けて、\(state.name(target))について自分からも話す"
+        }
+        return said + "\n場面：この話を聞いたうえで、話題を変えて切り出す"
+    }
+
     /// 意見を言うときだけ間柄に触れる（占い結果の一言では名前に触れず、目撃は見たことだけを話す）
     private static func mentionsTie(_ move: Move) -> Bool {
         switch move {
-        case .suspect, .trust, .defend, .declareVote: true
-        case .callForSeer, .testify, .divination: false
+        case .suspect, .trust, .defend: true
+        case .callForSeer, .testify, .divination, .react, .answer: false
         }
     }
 
@@ -81,7 +94,7 @@ public enum SpeechPrompt {
             if case .speech(speaker.id, let move, _) = $0 { mentionsTie(move) && move.target == target } else { false }
         }
         if hasMentioned { return "" }
-        return "。そして必ず、\(state.name(target))とは「\(state.text(of: tie))」という間柄"
+        return "。そして必ず、\(state.name(target))とは「\(state.text(of: tie, saidBy: speaker.id))」という間柄"
             + (tie.isFriendly ? "なので、できれば疑いたくないことも言う" : "で、前から思うところがあることも言う")
     }
 
@@ -113,14 +126,19 @@ public enum SpeechPrompt {
             return "\(state.name(id))が怪しいと言う。理由：\(reason)"
         case .trust(let id, let reason):
             return "\(state.name(id))は信じてよいと思うと言う。理由：\(reason)"
-        case .defend(let accuser, let charge):
+        case .defend(let accuser, let charge, let view):
+            let answer = view.map { "。そのあと、相手の質問や言葉にもはっきり答える" + ($0.isEmpty ? "" : "（\($0)）") } ?? ""
             if let excuse = excuse(of: speaker, against: accuser, in: state) {
-                return "\(state.name(accuser))に「昨夜、\(charge)」と言われた。自分は「\(excuse)」で、人狼ではないと言い返す"
+                return "\(state.name(accuser))に「昨夜、\(charge)」と言われた。自分は「\(excuse)」で、人狼ではないと言い返す" + answer
             }
-            return "\(state.name(accuser))に「\(charge.replacingOccurrences(of: "自分", with: state.name(accuser)))」と疑われた。それは違う、自分は人狼ではないと言い返す"
-        case .declareVote(let id, let reason):
-            guard let reason else { return "今日は\(state.name(id))に投票すると、短く言い切る" }
-            return "今日は\(state.name(id))に投票すると言う。理由：\(reason)"
+            return "\(state.name(accuser))に「\(charge.replacingOccurrences(of: "自分", with: state.name(accuser)))」と疑われた。それは違う、自分は人狼ではないと言い返す" + answer
+        case .react(let id, let agrees, let reason):
+            return agrees
+                ? "\(state.name(id))の言ったことを受け入れる。理由：\(reason)"
+                : "\(state.name(id))の言ったことに納得できないと言う。理由：\(reason)"
+        case .answer(let id, let view):
+            return "\(state.name(id))の言葉の中身に、正面から答える。質問なら答えを言い、知らないことは分からないと言う"
+                + (view.isEmpty ? "" : "（\(view)）")
         }
     }
 
@@ -145,10 +163,11 @@ public enum SpeechPrompt {
             line(for: result, isFirstClaim: isFirstClaim, in: state, speaker: speaker)
         case .suspect(let id, _): "\(state.name(id))が怪しいと思います。"
         case .trust(let id, _): "\(state.name(id))は信じてよいと思います。"
-        case .defend(let id, _):
+        case .defend(let id, _, _):
             "\(state.name(id))、それは違います。" + (excuse(of: speaker, against: id, in: state).map { "\($0)です。" } ?? "")
                 + "自分は人狼ではありません。"
-        case .declareVote(let id, _): "今日は\(state.name(id))に投票します。"
+        case .react(let id, let agrees, _): agrees ? "\(state.name(id))の言うことは分かります。" : "\(state.name(id))の話には、納得できません。"
+        case .answer(let id, _): "\(state.name(id))の言うことも、考えてみます。"
         }
     }
 }
@@ -194,9 +213,8 @@ public enum SpeechCheck {
             // 結果に触れていないかだけを見る。以下の点検は、ふつうのセリフのもの
             return found + (matches(text, foreign) ? [.foreignText] : [])
         }
-        // 弁解は「自分は人狼ではない」だけで通じ、相手は画面に出るので、名前がなくてもよい
-        let isDefense = if case .defend = move { true } else { false }
-        if let target = move.target, !isDefense, !text.contains(state.name(target)) { found.append(.missingTarget) }
+        // 返事の相手は直前に話した人だと分かり、画面にも出るので、名前がなくてもよい
+        if let target = move.target, !move.isReply, !text.contains(state.name(target)) { found.append(.missingTarget) }
         if matches(text, firstPerson + "(は|が|こそ|こそが)(本物の|真の)?占い師(だ|や|ばい|じゃ|です|なん|として|。|！|$)") {
             found.append(.unwantedClaim)
         }

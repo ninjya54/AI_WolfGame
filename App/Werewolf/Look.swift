@@ -9,7 +9,7 @@ nonisolated extension Mood {
         case .doubt: "疑い"
         case .trust: "信頼"
         case .seer: "占い"
-        case .vote: "投票"
+        case .reply: "返事"
         }
     }
 
@@ -20,7 +20,7 @@ nonisolated extension Mood {
         case .sweat: "M74 94L88 88M126 94L112 88M82 102V104M118 102V104M92 126Q100 120 108 126"
         case .doubt: "M72 98H90M110 98H128M82 104V106M118 104V106"
         case .trust: "M74 104Q82 94 90 104M110 104Q118 94 126 104M90 122Q100 131 110 122"
-        case .seer, .vote: Self.calmFace
+        case .seer, .reply: Self.calmFace
         }
     }
 
@@ -102,11 +102,9 @@ struct MoodMark: View {
                 fill("M24 94L32 74H68L76 94Z", Palette.ink)
                 edged("E50 46 34 34", Color(0x4BC6C0))
                 fill("M50 24L56 40L72 46L56 52L50 68L44 52L28 46L44 40Z", Palette.ink)
-            case .vote:
-                fill("M28 8H72V50H28Z", Palette.ink)
-                line("M38 28L47 38L63 18", Color(0xF0202E), 7)
-                edged("M10 48H90V90H10Z", Color(0xB5522F))
-                line("M27 57H73", Palette.deep, 6)
+            case .reply:
+                edged("M50 14C78 14 92 28 92 46C92 64 78 76 54 77L30 94L34 74C16 70 8 60 8 46C8 28 22 14 50 14Z", Color(0x4BC6C0))
+                line("M30 46V47M50 46V47M70 46V47", Palette.ink, 10)
             }
         }
         .aspectRatio(1, contentMode: .fit)

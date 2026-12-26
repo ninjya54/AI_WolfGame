@@ -123,7 +123,8 @@ extension Move {
         case .suspect: "疑う"
         case .trust: "信じる"
         case .defend: "言い返す"
-        case .declareVote: "投票"
+        case .react(_, let agrees, _): agrees ? "賛成" : "反対"
+        case .answer: "返事"
         }
     }
 }

@@ -3,7 +3,12 @@ public struct GameRunner: Sendable {
     public typealias Speak = (_ state: GameState, _ speaker: Player, _ move: Move) async throws -> String
 
     public static let fivePlayerRoles: [Role] = [.villager, .villager, .seer, .werewolf, .possessed]
-    static let roundsPerDay = 3
+    /// ひとつの発言から続く返事の数（本人の返事と、それを聞いた人の一言）
+    static let repliesPerTopic = 2
+    /// 人間は、これだけ AI の発言が続いたら話せる
+    static let humanTurnInterval = 4
+    /// 疑われた人間が、ひとつの話題の中で言い返せる回数
+    static let humanRepliesPerTopic = 2
     static let fakeClaimRate = 0.8
 
     /// 昨夜、怪しいところを見られる割合。人狼のほうが見られやすい
@@ -79,29 +84,85 @@ public struct GameRunner: Sendable {
                 results[possessed, default: []].append(Divination(target: target, isWolf: Bool.random(using: &random)))
             }
 
-            for round in 0..<Self.roundsPerDay {
-                var order = state.alive.shuffled(using: &random)
-                // 同じ人が続けて話さないようにする
-                if order.first == state.today.last?.player { order.append(order.removeFirst()) }
-                for id in order {
-                    if let human, human.id == id {
-                        let options = HumanSeat.options(state: state, player: id, known: roles[id] == .seer ? results[id] ?? [] : nil,
-                            clues: clues[id] ?? [])
-                        if let (move, text) = try await human.act(state, options) {
-                            await advance(.speech(player: id, move: move, text: text))
-                        }
+            let ais = state.alive.filter { $0 != human?.id }
+            var speechesSinceHuman = 0
+            var remark: String?
+            func untold(_ id: Int) -> Divination? {
+                (results[id] ?? []).dropFirst(state.claims.first { $0.player == id }?.results.count ?? 0).first
+            }
+            func say(_ id: Int, _ move: Move) async throws {
+                let text = try await speak(state, state.player(id), move)
+                remark = nil
+                speechesSinceHuman += 1
+                await advance(.speech(player: id, move: move, text: text))
+            }
+            /// 人間に話す番を渡す。黙っていたら false
+            func askHuman() async throws -> Bool {
+                guard let human, state.alive.contains(human.id) else { return false }
+                speechesSinceHuman = 0
+                let known = roles[human.id] == .seer ? results[human.id] ?? [] : nil
+                let options = HumanSeat.options(state: state, player: human.id, known: known, clues: clues[human.id] ?? [])
+                guard let (move, text) = try await human.act(state, options) else { return false }
+                // 決まった文のほかに書き足した言葉があれば、それに答えてもらう
+                remark = text == SpeechPrompt.fallback(state, speaker: state.player(human.id), move: move) ? nil : text
+                await advance(.speech(player: human.id, move: move, text: text))
+                return true
+            }
+            /// 直前の発言への返事を続ける。疑われた人間には、その場で番を渡す
+            func converse() async throws {
+                var replies = 0
+                var humanReplies = 0
+                while let last = state.lastSpeech {
+                    if let human, last.player != human.id, last.move.pressures(human.id), humanReplies < Self.humanRepliesPerTopic {
+                        guard try await askHuman() else { return }
+                        humanReplies += 1
+                        replies = Self.repliesPerTopic - 1
                         continue
                     }
-                    let told = state.claims.first { $0.player == id }?.results.count ?? 0
-                    let untold = (results[id] ?? []).dropFirst(told).first
-                    guard let move = strategy(state, id).move(
-                        round: round, lastRound: Self.roundsPerDay - 1, divination: untold, clue: clues[id]?.first),
-                        let speaker = players.first(where: { $0.id == id })
-                    else { continue }
-                    let text = try await speak(state, speaker, move)
-                    await advance(.speech(player: id, move: move, text: text))
+                    // 賛成で話は一区切り
+                    if case .react(_, agrees: true, _) = last.move, last.player != human?.id { return }
+                    let seers = Set(ais.filter { untold($0) != nil })
+                    guard replies < Self.repliesPerTopic,
+                          let id = state.replier(among: ais, seers: seers, remark: remark, using: &random) else { return }
+                    replies += 1
+                    if let result = untold(id), last.move.invitesSeer {
+                        try await say(id, .divination(result, isFirstClaim: !state.claims.contains { $0.player == id }))
+                    } else if let move = strategy(state, id).reply(isRemark: remark != nil) {
+                        try await say(id, move)
+                    } else { return }
                 }
             }
+            func humanTurn() async throws {
+                if try await askHuman() { try await converse() }
+            }
+
+            // 昨夜のことを 1 人ずつ切り出し、そのつど返事をし合う
+            var waiting = ais.shuffled(using: &random)
+            while !waiting.isEmpty {
+                // いま話に出ている人について話せる人がいれば、続けて話す
+                let topic = state.lastSpeech.map { [$0.player, $0.move.target ?? $0.player] } ?? []
+                let index = waiting.firstIndex { id in
+                    id != state.lastSpeech?.player && clues[id]?.first.map { topic.contains($0.target) } == true
+                } ?? waiting.firstIndex { $0 != state.lastSpeech?.player } ?? 0
+                let id = waiting.remove(at: index)
+                if let result = untold(id) {
+                    try await say(id, .divination(result, isFirstClaim: !state.claims.contains { $0.player == id }))
+                } else if let clue = clues[id]?.first, !state.claims.contains(where: { $0.player == id && $0.results.count == state.day }) {
+                    try await say(id, .testify(clue))
+                } else { continue }
+                try await converse()
+                if speechesSinceHuman >= Self.humanTurnInterval { try await humanTurn() }
+            }
+            // 出そろった話をもとに、誰が怪しいかを話し合う
+            var accusers = ais.shuffled(using: &random)
+            for _ in 0..<(ais.count > 3 ? 2 : 1) {
+                guard let index = accusers.firstIndex(where: { $0 != state.lastSpeech?.player }) else { break }
+                let id = accusers.remove(at: index)
+                guard let move = strategy(state, id).accusation() else { continue }
+                try await say(id, move)
+                try await converse()
+            }
+            try await humanTurn()
 
             var votes: [Int: Int] = [:]
             for id in state.alive {

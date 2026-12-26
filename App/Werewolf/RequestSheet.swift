@@ -186,6 +186,11 @@ private struct ActForm: View {
 
     var body: some View {
         SheetPage(title: title, guide: guide) {
+            // 誰の何に返すのかを見ながら選べるようにする
+            if case .speech(let id, _, let said) = state.events.last {
+                Text("\(Text(state.name(id)).bold().foregroundStyle(Look.color(of: id)))「\(said)」").font(.subheadline).lineLimit(4)
+                    .accessibilityIdentifier("said")
+            }
             if let sighting {
                 Text("あなたが見たこと：\(sighting)").font(.subheadline.weight(.bold)).foregroundStyle(Palette.deep)
                     .padding(.horizontal, 12).padding(.vertical, 8).background(Palette.ink, in: .rect(cornerRadius: 10))
@@ -276,7 +281,7 @@ private struct ActForm: View {
                 Text(isLie ? "あなたのセリフ（嘘）" : "あなたのセリフ").font(.footnote.weight(.bold)).foregroundStyle(Palette.soft)
                 Text("「\(SpeechPrompt.fallback(state, speaker: me, move: move))」").font(.headline).accessibilityIdentifier("preview")
                 TextField("続けてひとこと（書かなくてもよい）", text: $text, axis: .vertical).textFieldStyle(PlainField())
-                Text("\(GameSession.textLimit)文字まで。AIの判断に影響するのは、上で選んだ内容だけです。")
+                Text("\(GameSession.textLimit)文字まで。質問を書くと、相手が答えます。投票などの判断に影響するのは、上で選んだ内容だけです。")
                     .font(.footnote).foregroundStyle(Palette.soft)
             }
         }

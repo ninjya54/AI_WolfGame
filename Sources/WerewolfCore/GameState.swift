@@ -27,8 +27,9 @@ public struct GameState: Sendable {
     public func name(_ id: Int) -> String { player(id).name }
 
     /// 関係の説明。人の名前を入れて返す
-    public func text(of tie: Scenario.Tie) -> String {
-        players.reduce(tie.text) { $0.replacingOccurrences(of: "{\($1.id)}", with: $1.name) }
+    /// - Parameter speaker: この人が話すときは、本人の名前を「自分」にする
+    public func text(of tie: Scenario.Tie, saidBy speaker: Int? = nil) -> String {
+        players.reduce(tie.text) { $0.replacingOccurrences(of: "{\($1.id)}", with: $1.id == speaker ? "自分" : $1.name) }
     }
 
     public func applying(_ event: Event) -> GameState {

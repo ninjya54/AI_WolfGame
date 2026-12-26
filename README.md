@@ -23,3 +23,18 @@
 推論に使うパッケージ（`../AI_LLM/Packages` の CompanionCore と LocalLLMKit）は公開していないため、このリポジトリだけではビルドできません。
 
 パッケージがある環境では、`App` で `xcodegen generate` を実行し、`Werewolf.xcodeproj` を開きます（iOS 26 以降、メモリ 8GB 以上）。実機に入れるには、`private/Signing.xcconfig` に `DEVELOPMENT_TEAM = チームID` を書きます。
+
+## ライセンス
+
+[PolyForm Noncommercial License 1.0.0](LICENSE.md) です。ソースは公開していますが、使えるのは**商用でない目的だけ**です（オープンソースのライセンスではありません）。
+
+- **使ってよい**：個人の勉強・趣味・遊び、研究や実験、学校・公的な研究機関・非営利団体での利用。改変や再配布も、商用でなければできます。
+- **使えない**：販売、広告や課金のあるアプリ・サービスへの組み込み、仕事での利用など。
+- **必ずすること**：コードや絵の一部でも使って配るときは、`LICENSE.md`（またはそのURL）と、次の表示を付けてください。
+
+```
+Required Notice: Copyright (c) 2026 ninjya54 (https://github.com/ninjya54)
+Required Notice: This work uses "AI人狼" (AI_WolfGame) - https://github.com/ninjya54/AI_WolfGame
+```
+
+ここでの説明は要約です。食い違うときは `LICENSE.md` の英文が優先します。AIモデル（Gemma 4）はこのリポジトリに含まれず、配布元の条件に従います。

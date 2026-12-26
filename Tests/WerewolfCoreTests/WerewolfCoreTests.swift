@@ -157,7 +157,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
     }
 
     @Test func fallbackPassesItsOwnCheck() {
-        for move: Move in [.callForSeer, .testify(Clue(target: 3, isSuspicious: true, what: "廊下にいた", excuse: "")), .suspect(3, reason: ""), .trust(3, reason: ""), .defend(against: 3, charge: ""), .declareVote(3, reason: "")] {
+        for move: Move in [.callForSeer, .testify(Clue(target: 3, isSuspicious: true, what: "廊下にいた", excuse: "")), .suspect(3, reason: ""), .trust(3, reason: ""), .defend(against: 3, charge: ""), .react(to: 3, agrees: false, reason: ""), .answer(to: 3, view: "")] {
             #expect(SpeechCheck.problems(in: SpeechPrompt.fallback(state, speaker: Player.sampleCast[0], move: move), move: move, state: state) == [])
         }
     }
@@ -172,7 +172,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         #expect(Move.defend(against: 1, charge: "").mood(of: takeru) == .anger)
         #expect(Move.suspect(1, reason: Move.grudge).mood(of: akari) == .anger)
         #expect(Move.suspect(1, reason: nil).mood(of: akari) == .doubt)
-        #expect(Move.declareVote(1, reason: nil).mood(of: takeru) == .vote)
+        #expect(Move.react(to: 1, agrees: false, reason: "").mood(of: takeru) == .doubt)
         #expect(Move.trust(1, reason: "").mood(of: takeru) == .trust)
         #expect(Move.divination(.init(target: 1, isWolf: true), isFirstClaim: true).mood(of: takeru) == .seer)
     }
@@ -236,7 +236,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         let clue = Clue(target: 0, isSuspicious: true, what: "帳場にいた", excuse: "水をもらっただけ")
         let state = GameState(players: Player.sampleCast, roles: roles()).applying(.morning(day: 1, victim: nil))
             .applying(.speech(player: 3, move: .testify(clue), text: ""))
-        let move = Strategy(state: state, viewer: 0, impressions: [:]).move(round: 1, lastRound: 2, divination: nil, clue: nil)
+        let move = Strategy(state: state, viewer: 0, impressions: [:]).reply(isRemark: false)
         #expect(move == .defend(against: 3, charge: "帳場にいた"))
         #expect(SpeechPrompt.content(of: move!, in: state, speaker: Player.sampleCast[0]).contains("水をもらっただけ"))
         #expect(SpeechPrompt.fallback(state, speaker: Player.sampleCast[0], move: move!).contains("水をもらっただけ"))
@@ -245,11 +245,12 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
     /// 占い師は、自分が人狼ではないと占った相手を、何を言われても疑わない
     @Test func seerNeverVotesForSomeoneClearedByOwnResult() async throws {
         for seed in 0..<200 {
-            _ = try await GameRunner(seed: UInt64(seed)).run { state, speaker, move in
-                let cleared = state.claims.first { $0.player == speaker.id }?.results.filter { !$0.isWolf }.map(\.target) ?? []
-                if case .declareVote(let id, _) = move { #expect(!cleared.contains(id) || state.alive.count - 1 <= cleared.count) }
-                return ""
-            }
+            let end = try await GameRunner(seed: UInt64(seed)).run { _, _, _ in "" }
+            let seer = end.roles.first { $0.value == .seer }!.key
+            let cleared = end.claims.first { $0.player == seer }?.results.filter { !$0.isWolf }.map(\.target) ?? []
+            guard case .votes(let votes) = end.events.first(where: { if case .votes = $0 { true } else { false } }), let vote = votes[seer] else { continue }
+            // 1 日目に占った結果は、1 日目の投票の前に出ている
+            #expect(cleared.first != vote)
         }
     }
 
@@ -271,6 +272,72 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         let opinion = Strategy(state: two, viewer: 1, impressions: [:]).opinion(of: 3)
         #expect(opinion.score > Strategy(state: one, viewer: 1, impressions: [:]).opinion(of: 3).score)
         #expect(opinion.reason.contains("食い違う"))
+    }
+}
+
+@Suite struct ConversationTests {
+    private let me = Player(id: 5, name: "ハル", persona: "")
+    private var players: [Player] { Array(Player.sampleCast.prefix(4)) + [me] }
+    private func speeches(_ state: GameState) -> [(player: Int, move: Move, text: String)?] {
+        state.events.map { if case .speech(let player, let move, let text) = $0 { (player, move, text) } else { nil } }
+    }
+
+    /// 名指しで怪しまれた人は、必ずすぐ次に答える。返事は必ず直前に話した人へのもの
+    @Test func theAccusedAnswersRightAway() async throws {
+        for seed in 0..<200 {
+            let end = try await GameRunner(scenario: Scenario.all[seed % Scenario.all.count], seed: UInt64(seed)).run { state, speaker, move in
+                // 関係の文に、名前の印が残っていない
+                #expect(!SpeechPrompt.instruction(state, speaker: speaker, move: move).contains("{"))
+                return ""
+            }
+            let all = speeches(end)
+            for (index, speech) in all.enumerated() {
+                guard let speech else { continue }
+                if speech.move.isReply { #expect(all[index - 1]?.player == speech.move.target) }
+                // 返事への反対には、もう言い返さなくてよい。疑われて占い師だと名乗るのも答えのうち
+                if let target = speech.move.target, speech.move.pressures(target), !speech.move.isReply {
+                    let next = try #require(all[index + 1])
+                    #expect(next.player == target && (next.move.isReply || next.move.invitesSeer))
+                }
+            }
+        }
+    }
+
+    /// 人間が話すと、すぐ次に AI が返す。疑われた人間には、すぐ番が来る
+    @Test func humanIsAlwaysAnswered() async throws {
+        var answers = 0
+        for seed in 0..<200 {
+            var random = SeededGenerator(seed: UInt64(seed))
+            let seat = HumanSeat(
+                id: 5, act: { _, options in options.randomElement(using: &random).map { ($0, "どう思う？") } },
+                vote: { $0.alive.first { $0 != 5 }! }, night: { $1[0] })
+            let end = try await GameRunner(players: players, seed: UInt64(seed)).run(human: seat, speak: { _, _, _ in "" })
+            let all = speeches(end)
+            for (index, speech) in all.enumerated() {
+                guard let speech else { continue }
+                if speech.player == 5 {
+                    let next = try #require(all[index + 1])
+                    #expect(next.player != 5 && (next.move.target == 5 || next.move.invitesSeer))
+                    if case .answer = next.move { answers += 1 }
+                } else if speech.move.pressures(5), !speech.move.isReply {
+                    #expect(all[index + 1]?.player == 5)
+                }
+            }
+        }
+        #expect(answers > 100)
+    }
+
+    /// 返事の指示には、何に返すのかが入る
+    @Test func replyPromptQuotesWhatWasSaid() {
+        let state = GameState(players: players, roles: [:]).applying(.morning(day: 1, victim: nil))
+            .applying(.speech(player: 5, move: .trust(2, reason: ""), text: "レイは信じます。昨夜は寒かったね？"))
+        let move = Strategy(state: state, viewer: 2, impressions: [:]).reply(isRemark: true)!
+        let prompt = SpeechPrompt.instruction(state, speaker: players[2], move: move)
+        #expect(!prompt.contains("いちばん怪しい"))
+        let asked = state.applying(.speech(player: 5, move: .suspect(2, reason: nil), text: "レイが怪しいと思います。誰が怪しい？"))
+        let answer = Strategy(state: asked, viewer: 2, impressions: [:]).reply(isRemark: true)!
+        #expect(SpeechPrompt.instruction(asked, speaker: players[2], move: answer).contains("いちばん怪しいと思うのは"))
+        #expect(prompt.contains("ハル「レイは信じます。昨夜は寒かったね？」") && prompt.contains("ハルに面と向かって返事"))
     }
 }
 
@@ -368,7 +435,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
             .applying(.speech(player: 2, move: .suspect(5, reason: nil), text: ""))
         let after = HumanSeat.options(state: told, player: 5, known: known)
         #expect(!after.contains { if case .divination = $0 { true } else { false } })
-        #expect(after.contains { if case .defend(against: 2, _) = $0 { true } else { false } })
+        #expect(after.contains { if case .defend(against: 2, _, _) = $0 { true } else { false } })
         #expect(!after.contains(.callForSeer))
     }
 
