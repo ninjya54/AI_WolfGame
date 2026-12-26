@@ -151,6 +151,12 @@ private struct CastStrip: View {
                     FigureView(player: player).frame(width: 60).offset(y: 5).frame(width: 46, height: 46)
                         .background(Look.color(of: player.id)).clipShape(.circle)
                         .grayscale(isOut ? 1 : 0).opacity(isOut ? 0.4 : 1)
+                        .overlay {
+                            if isOut {
+                                Path(vector: "M8 8L38 38M38 8L8 38")
+                                    .stroke(Color(0xF0202E), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                            }
+                        }
                     Text(player.name).font(.caption.weight(isSpeaking ? .black : .medium))
                     Text(isOut ? "脱落" : claimants.contains(player.id) ? "占い師？" : state.scenario.part(of: player.id).title).font(.caption2)
                 }
