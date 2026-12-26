@@ -46,18 +46,18 @@ struct Strategy {
                         : (-2 * certainty, "\(source)の占いで人狼ではないと出ている"))
             }
         }
-        facts += behaviour(of: player) + material(on: player)
-        if state.today.contains(where: { $0.player == player && $0.move.accuses(viewer) }) {
+        facts += behaviour(of: player) + material(on: player) + talk(about: player)
+        if state.today.contains(where: { $0.player == player && $0.move.pressures(viewer) }) {
             facts.append((0.4, Move.grudge))
         }
-        for case .votes(let votes) in state.events {
+        for case .votes(let votes, _) in state.events {
             // 試合が続いているなら、処刑された人は人狼ではなかった（自分も同じ人に投票したなら責められない）
             if let target = votes[player], state.executed.contains(target), votes[viewer] != target {
                 facts.append((0.6, "昨日、人狼ではなかった\(state.name(target))に投票していた"))
             }
         }
         let score = facts.reduce(0) { $0 + $1.weight }
-        let strongest = facts.max { score >= 0 ? $0.weight < $1.weight : $0.weight > $1.weight }
+        let strongest = facts.filter { !$0.reason.isEmpty }.max { score >= 0 ? $0.weight < $1.weight : $0.weight > $1.weight }
         return Opinion(score: score, reason: strongest?.reason ?? hunch(about: player))
     }
 
@@ -90,6 +90,28 @@ struct Strategy {
             facts.append((tie.isFriendly ? -0.3 : 0.25, "もともと「\(state.text(of: tie, saidBy: viewer))」という間柄だ"))
         }
         return facts
+    }
+
+    /// 今日の話し合いで、ほかの人に疑われたか・言い分に納得してもらえたか（目撃と占いは別に数えている）。
+    /// 自分が疑った分は、点だけ数えて理由は空にする（疑ったもとの理由のほうを言わせる）
+    private func talk(about player: Int) -> [(weight: Double, reason: String)] {
+        let today = state.today
+        var accusers: Set<Int> = []
+        var supporters: Set<Int> = []
+        for (index, speech) in today.enumerated() where speech.player != player {
+            switch speech.move {
+            case .suspect(player, _), .react(player, agrees: false, _): accusers.insert(speech.player)
+            case .trust(player, _): supporters.insert(speech.player)
+            case .react(player, agrees: true, _):
+                if index > 0, case .defend = today[index - 1].move { supporters.insert(speech.player) }
+            default: break
+            }
+        }
+        return accusers.sorted().map {
+            (0.6 * belief(in: $0), $0 == viewer ? "" : "\(state.name($0))に疑われていて、疑いが晴れていない")
+        } + supporters.sorted().map {
+            (-0.6 * belief(in: $0), $0 == viewer ? "言い分に納得できた" : "\(state.name($0))も信じている")
+        }
     }
 
     /// 目撃の話をどれだけ信じるか（0〜1）
@@ -128,7 +150,7 @@ struct Strategy {
             return speech.element.move.target.map(speech.element.move.accuses) ?? false
         }
         if defended, !hasOpinion {
-            facts.append((0.4, "言い返すばかりで、誰が怪しいか言っていない"))
+            facts.append((0.2, "言い返すばかりで、誰が怪しいか言っていない"))
         }
         return facts
     }
@@ -145,9 +167,26 @@ struct Strategy {
 
     private var others: [Int] { state.alive.filter { $0 != viewer } }
 
-    /// いちばん怪しいと思う相手（投票先でもある）
+    /// 今日の話し合いで怪しいと言われた人、人狼だという占いが残っている人、偽の占い師だと思う人
+    private func isUnderSuspicion(_ player: Int) -> Bool {
+        state.today.contains { $0.move.pressures(player) }
+            || state.claims.contains { claim in
+                let trust = trust(in: claim.player)
+                return claim.player == player ? trust < 0.3
+                    : trust > 0 && claim.results.contains { $0.target == player && $0.isWolf }
+            }
+    }
+
+    /// いちばん怪しいと思う相手（投票先でもある）。話に出ていない人を突然選ばないよう、
+    /// 疑われている人、自分を疑ってきた人の順に探し、どちらもいないときだけ全員から選ぶ
     func mostSuspicious() -> (player: Int, reason: String)? {
-        others.map { ($0, opinion(of: $0)) }.max { $0.1.score < $1.1.score }.map { ($0.0, $0.1.reason) }
+        let scored = others.map { (player: $0, opinion: opinion(of: $0)) }
+        let suspects = scored.filter { $0.opinion.score > 0 && isUnderSuspicion($0.player) }
+        let accusers = scored.filter { suspect in
+            suspect.opinion.score > 0 && state.today.contains { $0.player == suspect.player && $0.move.pressures(viewer) }
+        }
+        return [suspects, accusers, scored].first { !$0.isEmpty }?
+            .max { $0.opinion.score < $1.opinion.score }.map { ($0.player, $0.opinion.reason) }
     }
 
     /// 昨夜のことが出そろったあとの、誰が怪しいかの話

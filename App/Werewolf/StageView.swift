@@ -27,7 +27,7 @@ struct StageView: View {
                 Backdrop()
                 switch state.events.last {
                 case .speech(let player, let move, _): speech(player, move, size)
-                case .votes(let votes): self.votes(votes)
+                case .votes(let votes, let reasons): self.votes(votes, reasons)
                 case .executed(let id), .morning(_, let id?): solo(id, size, illustrated: true)
                 case .ended: ending
                 case .morning, .evidence: group(state.alive)
@@ -77,16 +77,22 @@ struct StageView: View {
         HStack(spacing: -24) { ForEach(ids, id: \.self) { FigureView(player: state.player($0)) } }.padding(.horizontal, 8)
     }
 
-    private func votes(_ votes: [Int: Int]) -> some View {
+    private func votes(_ votes: [Int: Int], _ reasons: [Int: String]) -> some View {
         ZStack {
             VStack { Spacer(); group(state.alive) }
             Palette.deep.opacity(0.78)
             VStack(spacing: 8) {
                 ForEach(votes.sorted { $0.key < $1.key }, id: \.key) { voter, target in
-                    HStack {
-                        Text(state.name(voter)).foregroundStyle(Look.color(of: voter)).frame(maxWidth: .infinity, alignment: .trailing)
-                        Image(systemName: "arrow.right").accessibilityLabel("から")
-                        Text(state.name(target)).foregroundStyle(Look.color(of: target)).frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(spacing: 0) {
+                        HStack {
+                            Text(state.name(voter)).foregroundStyle(Look.color(of: voter)).frame(maxWidth: .infinity, alignment: .trailing)
+                            Image(systemName: "arrow.right").accessibilityLabel("から")
+                            Text(state.name(target)).foregroundStyle(Look.color(of: target)).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if let reason = reasons[voter] {
+                            Text(reason).font(.caption).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
+                                .lineLimit(2).minimumScaleFactor(0.7).padding(.horizontal, 16)
+                        }
                     }
                 }
             }

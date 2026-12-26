@@ -64,7 +64,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
                     let said = state.today.filter { $0.player == speaker.id && $0.move.target == move.target }
                     #expect(!said.contains { $0.move.reason == reason && $0.move.accuses(move.target!) })
                 }
-                for case .votes(let votes) in state.events {
+                for case .votes(let votes, _) in state.events {
                     guard let mine = votes[speaker.id] else { continue }
                     #expect(move.reason?.contains("\(state.name(mine))に投票していた") != true)
                 }
@@ -248,7 +248,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
             let end = try await GameRunner(seed: UInt64(seed)).run { _, _, _ in "" }
             let seer = end.roles.first { $0.value == .seer }!.key
             let cleared = end.claims.first { $0.player == seer }?.results.filter { !$0.isWolf }.map(\.target) ?? []
-            guard case .votes(let votes) = end.events.first(where: { if case .votes = $0 { true } else { false } }), let vote = votes[seer] else { continue }
+            guard case .votes(let votes, _) = end.events.first(where: { if case .votes = $0 { true } else { false } }), let vote = votes[seer] else { continue }
             // 1 日目に占った結果は、1 日目の投票の前に出ている
             #expect(cleared.first != vote)
         }
@@ -261,6 +261,38 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         let said = state.applying(.speech(player: 3, move: .trust(4, reason: "x"), text: ""))
         #expect(!SpeechPrompt.instruction(said, speaker: mio, move: .suspect(4, reason: "x")).contains("間柄"))
         #expect(!SpeechPrompt.instruction(state, speaker: mio, move: .suspect(0, reason: "x")).contains("間柄"))
+    }
+
+    /// 印象がどれだけ悪くても、話に出ていない人より、話し合いで疑われた人に投票する。弁解に納得すれば疑いは下がる
+    @Test func votesFollowTheDiscussion() {
+        func say(_ state: GameState, _ player: Int, _ move: Move) -> GameState {
+            state.applying(.speech(player: player, move: move, text: ""))
+        }
+        func judge(_ state: GameState) -> Strategy { Strategy(state: state, viewer: 1, impressions: [4: 0.3]) }
+        let morning = GameState(players: Player.sampleCast, roles: roles()).applying(.morning(day: 1, victim: nil))
+        #expect(judge(morning).mostSuspicious()?.player == 4)
+        let accused = say(morning, 0, .suspect(2, reason: nil))
+        #expect(judge(accused).mostSuspicious()?.player == 2)
+        let defended = say(accused, 2, .defend(against: 0, charge: ""))
+        let convinced = say(defended, 3, .react(to: 2, agrees: true, reason: ""))
+        let doubted = say(defended, 3, .react(to: 2, agrees: false, reason: ""))
+        #expect(judge(convinced).opinion(of: 2).score < judge(accused).opinion(of: 2).score)
+        #expect(judge(doubted).opinion(of: 2).score > judge(accused).opinion(of: 2).score)
+    }
+
+    /// AI の投票には必ず理由が付き、「なんとなく」で選ぶことはほとんどない
+    @Test func votesHaveReasons() async throws {
+        var votesCount = 0
+        var hunches = 0
+        for seed in 0..<200 {
+            let end = try await GameRunner(scenario: Scenario.all[seed % Scenario.all.count], seed: UInt64(seed)).run { _, _, _ in "" }
+            for case .votes(let votes, let reasons) in end.events {
+                #expect(Set(votes.keys) == Set(reasons.keys))
+                votesCount += votes.count
+                hunches += reasons.values.count { $0.hasSuffix("気がする") }
+            }
+        }
+        #expect(hunches * 50 < votesCount)
     }
 
     /// 自分の見たことと食い違う話をした人は、疑わしくなる

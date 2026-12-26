@@ -46,7 +46,7 @@ public enum SpeechPrompt {
             case .morning(let day, let victim?): "【司会】\(day)日目の朝です。昨夜、\(state.name(victim))が人狼に襲われました。"
             case .evidence(let trace): "【司会】現場の手がかり：\(text(of: trace, in: state))"
             case .speech(let player, _, let text): "\(state.name(player))：\(text)"
-            case .votes(let votes):
+            case .votes(let votes, _):
                 "【司会】投票結果：" + votes.sorted { $0.key < $1.key }
                     .map { "\(state.name($0.key))→\(state.name($0.value))" }.joined(separator: "、")
             case .executed(let id): "【司会】多数決で、\(state.name(id))が\(state.scenario.jail)に閉じ込められました。"

@@ -151,7 +151,8 @@ public enum Event: Sendable, Equatable {
     /// 現場の手がかり
     case evidence(Scenario.Trace)
     case speech(player: Int, move: Move, text: String)
-    case votes([Int: Int])
+    /// 誰が誰に投票したかと、AI がその人を選んだ理由（投票した人ごと）
+    case votes([Int: Int], reasons: [Int: String])
     case executed(Int)
     case ended(Team)
 }

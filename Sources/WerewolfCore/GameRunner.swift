@@ -165,14 +165,16 @@ public struct GameRunner: Sendable {
             try await humanTurn()
 
             var votes: [Int: Int] = [:]
+            var reasons: [Int: String] = [:]
             for id in state.alive {
-                votes[id] = if let human, human.id == id {
-                    try await human.vote(state)
-                } else {
-                    strategy(state, id).mostSuspicious()?.player
+                if let human, human.id == id {
+                    votes[id] = try await human.vote(state)
+                } else if let choice = strategy(state, id).mostSuspicious() {
+                    votes[id] = choice.player
+                    reasons[id] = choice.reason
                 }
             }
-            await advance(.votes(votes))
+            await advance(.votes(votes, reasons: reasons))
             if let target = GameState.topVoted(votes, using: &random) { await advance(.executed(target)) }
             if let winner = state.winner {
                 await advance(.ended(winner))
