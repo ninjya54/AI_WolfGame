@@ -1,0 +1,138 @@
+import SwiftUI
+
+/// 登場人物の絵。影絵とイラストは同じ形で、塗る色だけが違う
+nonisolated struct Look {
+    enum Part { case hair, clothes, accent, glasses }
+
+    let skin: Color
+    let hair: Color
+    let clothes: Color
+    let back: [(Part, String)]
+    let body: [(Part, String)]
+    let front: [(Part, String)]
+
+    static func of(_ look: Int?) -> Look { look.map { all[$0] } ?? human }
+
+    /// 名前と小物の色。同じ試合で重ならないよう、人ではなく席（Player の id）で決める
+    static func color(of id: Int) -> Color { colors[min(id, colors.count - 1)] }
+
+    private static let colors = [0xFF9DB0, 0xB9D38A, 0x8FD0F5, 0xCBAEF5, 0xFFB14A, 0x7FE0C3].map { Color(UInt32($0)) }
+
+    private static let human = Look(skin: Color(0xF8D3B4), hair: Color(0x5A3A2C), clothes: Color(0x2F7F72),
+         back: [(.clothes, "M34 172C24 60 66 22 100 14C134 22 176 60 166 172Z")],
+         body: [(.accent, "E100 172 9 9M97 176H103L107 206L100 212L93 206Z")],
+         front: [(.hair, "M58 92C58 60 80 48 100 48C120 48 142 60 142 92C128 84 122 74 114 66C98 82 76 82 58 92Z")])
+
+    /// 並びは CastMember.all と同じ
+    private static let all = [
+        Look(skin: Color(0xFFD9BF), hair: Color(0x7A3B2A), clothes: Color(0x3F5F9E),
+             back: [(.hair, "M128 58C172 40 190 84 170 132C166 146 156 150 158 134C162 106 148 92 126 88Z")],
+             body: [(.accent, "M84 158L100 176L116 158L122 190L100 180L78 190Z")],
+             front: [(.hair, "M57 104C50 40 88 34 104 36C142 38 150 74 143 104C138 86 128 78 118 72C100 84 76 82 66 84C61 90 59 96 57 104Z"),
+                     (.accent, "M128 60L118 36L138 46L156 32L152 58L136 66Z")]),
+        Look(skin: Color(0xF0C8A4), hair: Color(0xE9E4DC), clothes: Color(0x5C6B3C),
+             back: [(.hair, "M56 92C38 86 42 118 58 124ZM144 92C162 86 158 118 142 124ZE100 42 13 13")],
+             body: [(.accent, "M42 176L58 168L92 220L70 220ZM158 176L142 168L108 220L130 220Z")],
+             front: [(.hair, "M62 118C70 128 86 120 100 122C114 120 130 128 138 118C144 158 118 196 100 204C82 196 56 158 62 118Z")]),
+        Look(skin: Color(0xFBE0CC), hair: Color(0x33415F), clothes: Color(0xE8ECF2),
+             back: [],
+             body: [(.accent, "M92 160H108L114 206L100 218L86 206Z")],
+             front: [(.hair, "M55 110C46 48 80 32 108 36C146 34 154 74 145 110C142 94 138 84 132 76C116 78 98 70 90 58C88 74 72 80 64 84C58 92 56 100 55 110Z"),
+                     (.glasses, "R66 90 30 24 6R104 90 30 24 6M96 100H104")]),
+        Look(skin: Color(0xFFE0CB), hair: Color(0x4A2F45), clothes: Color(0x8A5FB0),
+             back: [(.hair, "M48 84C34 140 36 180 30 196C60 206 140 206 170 196C164 180 166 140 152 84Z")],
+             body: [],
+             front: [(.hair, "M55 108C48 44 84 38 100 38C116 38 152 44 145 108C140 92 136 84 134 80H66C64 84 60 92 55 108Z"),
+                     (.accent, "M24 66C60 78 140 78 176 66C168 54 150 50 140 50C136 22 64 22 60 50C50 50 32 54 24 66Z")]),
+        Look(skin: Color(0xEEBB90), hair: Color(0x2F2430), clothes: Color(0xC8452F),
+             back: [(.accent, "M142 74L186 62L174 80L190 94L142 86Z")],
+             body: [(.accent, "M80 156L100 180L120 156L128 162L100 196L72 162Z")],
+             front: [(.hair, "M54 92L38 66L58 64L50 36L76 46L86 16L104 40L130 18L130 46L158 40L144 64L164 72L146 92C140 80 130 76 100 76C70 76 60 80 54 92Z"),
+                     (.accent, "M57 72C80 64 120 64 143 72L144 86C120 78 80 78 56 86Z")]),
+        Look(skin: Color(0xF3C9A5), hair: Color(0x8A4B22), clothes: Color(0x2F5D62),
+             back: [(.hair, "M96 44C116 4 180 10 180 74C180 112 166 132 150 138C160 104 150 62 118 56Z")],
+             body: [(.accent, "M84 158L100 188L116 158L124 164L100 206L76 164Z")],
+             front: [(.hair, "M56 104C48 44 84 34 104 36C142 38 150 74 144 104C140 82 126 68 108 60C92 76 68 80 56 104Z"),
+                     (.accent, "M112 34L128 28L136 46L122 54ZE56 122 5 9 E144 122 5 9")]),
+        Look(skin: Color(0xF6D8C0), hair: Color(0xD9D2DC), clothes: Color(0x6A4C7D),
+             back: [(.hair, "E100 30 32 25")],
+             body: [(.accent, "E100 176 11 11 E82 168 6 6 E118 168 6 6 E68 160 5 5 E132 160 5 5")],
+             front: [(.hair, "M56 98C50 52 78 42 100 42C122 42 150 52 144 98C138 74 122 62 100 58C78 62 62 74 56 98Z"),
+                     (.accent, "M118 34L150 8L154 14L124 42ZE152 10 8 8")]),
+        Look(skin: Color(0xE3AE82), hair: Color(0x4A3324), clothes: Color(0x4C6A8A),
+             back: [],
+             body: [(.accent, "M60 160C80 176 120 176 140 160L148 174C120 194 80 194 52 174ZM116 184L136 176L142 220L120 222Z")],
+             front: [(.hair, "M55 98C48 44 78 28 106 30C142 30 152 62 145 98L137 74C120 66 86 66 64 74Z"),
+                     (.hair, "M57 108C64 118 70 132 82 134C94 130 106 130 118 134C130 132 136 118 143 108C142 146 122 160 100 160C78 160 58 146 57 108Z")]),
+        Look(skin: Color(0xFBE3D3), hair: Color(0x20243A), clothes: Color(0x3B3F5C),
+             back: [(.hair, "M46 96C38 32 162 32 154 96L158 148H42Z")],
+             body: [(.accent, "M88 158H112V166L128 184L100 176L72 184L88 166Z")],
+             front: [(.hair, "M50 142C42 48 78 34 100 34C122 34 158 48 150 142H139V90H61V142Z"),
+                     (.accent, "R116 70 26 9 4R120 82 20 7 3")]),
+        Look(skin: Color(0xEDBB91), hair: Color(0x5B3A1E), clothes: Color(0xD8DCE4),
+             back: [],
+             body: [(.accent, "M74 156L84 156L92 222H78ZM126 156L116 156L108 222H122Z")],
+             front: [(.hair, "M55 98L58 70H142L145 98L134 82L122 90L110 80L98 90L86 80L74 90Z"),
+                     (.accent, "M52 78C48 18 152 18 148 78C120 64 80 64 52 78ZM138 62C160 58 184 66 190 78C172 86 154 84 144 80Z")]),
+        Look(skin: Color(0xFBE0CC), hair: Color(0x3A2E2A), clothes: Color(0x6C7480),
+             back: [],
+             body: [(.accent, "M92 160H108L104 174L112 208L100 220L88 208L96 174Z")],
+             front: [(.hair, "M56 104C46 48 76 34 104 36C140 36 152 66 144 104C142 86 138 74 130 66C108 70 84 64 76 60C74 74 62 84 56 104Z"),
+                     (.glasses, "E80 103 15 15 E120 103 15 15M95 103H105")]),
+        Look(skin: Color(0xF0C8A4), hair: Color(0xA9A0B8), clothes: Color(0x9A4E3C),
+             back: [(.hair, "E54 80 20 20 E66 52 22 20 E100 36 28 22 E134 52 22 20 E146 80 20 20 E50 106 15 17 E150 106 15 17")],
+             body: [(.accent, "M66 158L100 184L134 158L142 168L106 198V222H94V198L58 168Z")],
+             front: [(.hair, "E68 68 16 15 E90 58 17 15 E112 58 17 15 E132 68 16 15"),
+                     (.glasses, "M64 104H94C94 122 66 122 64 104ZM106 104H136C134 122 106 122 106 104ZM94 106H106")]),
+        Look(skin: Color(0xDDA77C), hair: Color(0x8C8781), clothes: Color(0x4A4238),
+             back: [],
+             body: [(.accent, "M58 164L74 158L82 222H64ZM142 164L126 158L118 222H136Z")],
+             front: [(.hair, "M56 72L55 112L66 100V72ZM144 72L145 112L134 100V72Z"),
+                     (.hair, "M72 120Q86 106 100 113Q114 106 128 120Q114 121 100 117Q86 121 72 120Z"),
+                     (.accent, "M44 74C34 40 84 22 116 28C152 32 164 54 154 76C124 62 84 62 44 74ZM34 82C60 58 116 58 134 74C104 76 66 78 34 82Z")]),
+        Look(skin: Color(0xFBE0CC), hair: Color(0x5A2F2F), clothes: Color(0x2E3A55),
+             back: [(.hair, "E152 122 20 18")],
+             body: [(.accent, "M72 158L100 176L128 158L134 172L112 182L122 210L100 198L78 210L88 182L66 172Z")],
+             front: [(.hair, "M56 106C48 46 82 36 106 36C142 38 150 74 146 118C140 90 128 66 88 54C82 74 64 84 56 106Z"),
+                     (.glasses, "R64 93 32 20 4R104 93 32 20 4M96 101H104")]),
+        Look(skin: Color(0xF6CDA8), hair: Color(0xE0A84E), clothes: Color(0xE8F0F4),
+             back: [(.hair, "M58 62C16 46 0 96 18 134C8 150 20 176 38 170C54 164 50 144 40 134C36 112 46 98 62 92ZM142 62C184 46 200 96 182 134C192 150 180 176 162 170C146 164 150 144 160 134C164 112 154 98 138 92Z")],
+             body: [(.accent, "M100 172L78 160V186ZM100 172L122 160V186ZE100 172 6 6")],
+             front: [(.hair, "M55 106C46 42 84 34 100 34C116 34 154 42 145 106C140 86 130 74 116 64C108 78 88 84 70 82C62 88 58 96 55 106Z"),
+                     (.accent, "E50 70 12 12 E150 70 12 12")]),
+        Look(skin: Color(0xFCE6D6), hair: Color(0x6B4A36), clothes: Color(0x7A8C6A),
+             back: [],
+             body: [(.accent, "M60 150C80 166 120 166 140 150L148 170C120 190 80 190 52 170ZM112 176H136L140 222H118Z")],
+             front: [(.hair, "M46 116C34 38 76 26 100 26C124 26 166 38 154 116C148 124 141 120 140 108L134 92L122 97L110 91L98 97L86 91L74 97L62 90L60 108C59 120 52 124 46 116Z")]),
+        Look(skin: Color(0xF6D3B8), hair: Color(0xB98B4E), clothes: Color(0x3A2A4A),
+             back: [(.hair, "M54 70C28 100 48 118 34 140C30 162 50 172 66 164H134C150 172 170 162 166 140C152 118 172 100 146 70Z")],
+             body: [(.accent, "M100 170L74 156V186ZM100 170L126 156V186ZE100 170 7 7")],
+             front: [(.hair, "M55 108C44 46 76 26 110 32C148 34 156 72 145 108C144 86 134 70 116 62C104 56 98 56 94 52C92 72 66 80 55 108Z"), (.hair, "M88 134H112L100 158Z")]),
+        Look(skin: Color(0xF3C9A5), hair: Color(0x3D2A26), clothes: Color(0xC27A5A),
+             back: [],
+             body: [(.accent, "M84 158Q100 180 116 158L122 162Q100 194 78 162Z")],
+             front: [(.hair, "M56 106C46 44 84 34 100 34C116 34 154 44 146 112C140 84 124 66 96 58C76 66 62 82 56 106Z"),
+                     (.hair, "E146 120 13 14 E150 142 13 14 E148 164 12 13 E144 184 10 11"),
+                     (.accent, "E144 198 9 6 E50 64 9 9 E66 58 9 9 E70 74 9 9 E54 80 9 9 E60 69 6 6")]),
+        Look(skin: Color(0xF0C8A4), hair: Color(0xC9C4BC), clothes: Color(0x3C4048),
+             back: [],
+             body: [(.accent, "M90 158H110L106 174L112 206L100 216L88 206L94 174Z")],
+             front: [(.hair, "M58 74C44 82 46 112 58 118L62 92ZM142 74C156 82 154 112 142 118L138 92Z"),
+                     (.hair, "M100 112C88 104 74 110 64 104C68 120 88 124 100 117C112 124 132 120 136 104C126 110 112 104 100 112Z"),
+                     (.accent, "M60 62C54 0 146 0 140 62C162 62 172 56 176 52C174 74 140 80 100 80C60 80 26 74 24 52C28 56 38 62 60 62Z")]),
+        Look(skin: Color(0xE3AE82), hair: Color(0x1F1A24), clothes: Color(0x7A3B4A),
+             back: [],
+             body: [(.accent, "E70 162 6 6 E78 172 6 6 E88 180 6 6 E100 183 7 7 E112 180 6 6 E122 172 6 6 E130 162 6 6")],
+             front: [(.hair, "M56 122C50 80 50 62 58 52C42 40 46 8 92 8C140 4 172 26 164 48C160 62 148 62 142 60C150 80 150 100 144 122L136 102C138 84 128 72 100 72C72 72 62 84 64 102Z")]),
+        Look(skin: Color(0xFBD9BE), hair: Color(0xC4573A), clothes: Color(0x3E7FA8),
+             back: [(.accent, "M44 104C30 8 170 8 156 104H146C154 26 46 26 54 104Z")],
+             body: [(.accent, "M96 160H104V222H96Z")],
+             front: [(.hair, "M55 110C42 62 60 42 82 38C84 26 98 18 112 18C104 26 106 32 112 38C144 42 156 72 145 110L134 84L122 96L108 80L94 94L82 78L68 94Z"),
+                     (.accent, "E51 106 13 19 E149 106 13 19")]),
+        Look(skin: Color(0xEDBB91), hair: Color(0xB8B0A8), clothes: Color(0x5F6F8C),
+             back: [(.accent, "M44 104C26 22 80 16 100 16C120 16 174 22 156 104C156 138 128 160 100 168C72 160 44 138 44 104Z")],
+             body: [(.accent, "M100 160L70 178L88 184L100 172L112 184L130 178Z")],
+             front: [(.hair, "M60 88C70 62 130 62 140 88C124 74 76 74 60 88Z"),
+                     (.accent, "M52 112C44 48 78 34 100 34C122 34 156 48 148 112C142 80 124 64 100 64C76 64 58 80 52 112Z")]),
+    ]
+}

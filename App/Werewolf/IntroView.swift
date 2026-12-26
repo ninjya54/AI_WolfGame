@@ -24,12 +24,12 @@ struct IntroView: View {
                     ForEach(state.players) { player in
                         let part = state.scenario.part(of: player.id)
                         HStack(spacing: 12) {
-                            FigureView(id: player.id).frame(width: 66).offset(y: 6).frame(width: 52, height: 52)
-                                .background(Look.of(player.id).color).clipShape(.circle)
+                            FigureView(player: player).frame(width: 66).offset(y: 6).frame(width: 52, height: 52)
+                                .background(Look.color(of: player.id)).clipShape(.circle)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(player.name + (player.id == GameSession.playerID ? "（あなた）" : "") + "・" + part.title)
-                                    .font(.subheadline.weight(.black)).foregroundStyle(Look.of(player.id).color)
-                                Text(part.intro).font(.subheadline)
+                                    .font(.subheadline.weight(.black)).foregroundStyle(Look.color(of: player.id))
+                                Text((player.profile.isEmpty ? "" : player.profile + "。") + part.intro).font(.subheadline)
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -41,7 +41,7 @@ struct IntroView: View {
                     ForEach(ties, id: \.text) { tie in
                         VStack(alignment: .leading, spacing: 2) {
                             Text("\(state.name(tie.first))と\(state.name(tie.second))").font(.subheadline.weight(.black))
-                            Text(tie.text).font(.subheadline)
+                            Text(state.text(of: tie)).font(.subheadline)
                         }
                         .accessibilityElement(children: .combine)
                     }

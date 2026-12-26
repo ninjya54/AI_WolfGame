@@ -15,28 +15,23 @@ public struct Player: Sendable, Equatable, Identifiable {
     let voice: SeerVoice
     /// 疑われると焦らずに怒る
     let isHotheaded: Bool
+    /// 絵の番号。人間は nil
+    public let look: Int?
+    /// 「若い女性」など。人間は空
+    public let profile: String
 
-    public init(id: Int, name: String, persona: String, voice: SeerVoice = .neutral, isHotheaded: Bool = false) {
+    public init(
+        id: Int, name: String, persona: String, voice: SeerVoice = .neutral, isHotheaded: Bool = false,
+        look: Int? = nil, profile: String = ""
+    ) {
         self.id = id
         self.name = name
         self.persona = persona
         self.voice = voice
         self.isHotheaded = isHotheaded
+        self.look = look
+        self.profile = profile
     }
-
-    public static let sampleCast = [
-        Player(id: 0, name: "アカリ", persona: "明るく素直。一人称は「私」。語尾は「〜だよ」「〜かな」「〜でしょ」",
-               voice: .init(claim: "私、占い師です！", wolf: "占ったら、◯は人狼だったよ！", human: "占ったら、◯は人狼じゃなかったよ。")),
-        Player(id: 1, name: "ゲンジ", persona: "物知りな老人。一人称は「わし」。語尾は「〜じゃ」「〜のう」「〜じゃろう」",
-               voice: .init(claim: "わしが占い師じゃ。", wolf: "占うと、◯は人狼じゃった。", human: "占うと、◯は人狼ではなかったわい。")),
-        Player(id: 2, name: "レイ", persona: "冷静で理屈っぽい。一人称は「僕」。語尾は「〜です」「〜でしょう」「〜ませんか」",
-               voice: .init(claim: "僕が占い師です。", wolf: "占いの結果、◯は人狼でした。", human: "占いの結果、◯は人狼ではありませんでした。")),
-        Player(id: 3, name: "ミオ", persona: "おっとりして慎重。一人称は「うち」。関西弁で、語尾は「〜やねん」「〜やろ」「〜へん」",
-               voice: .init(claim: "うちが占い師やねん。", wolf: "占ったら、◯は人狼やったわ。", human: "占ったら、◯は人狼とちゃうかったで。")),
-        Player(id: 4, name: "タケル", persona: "熱血で直球。一人称は「俺」。語尾は「〜だろ」「〜ぜ」「〜かよ」",
-               voice: .init(claim: "俺が占い師だ！", wolf: "占ったら、◯は人狼だった！", human: "占ったら、◯は人狼じゃなかったぜ。"),
-               isHotheaded: true),
-    ]
 }
 
 /// 占い師の名乗りと結果の言い方。AI は言い間違えるので、この文をそのまま使う（◯ に相手の名前が入る）

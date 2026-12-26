@@ -18,9 +18,9 @@ public enum SpeechPrompt {
     public static func background(_ state: GameState) -> String {
         let scenario = state.scenario
         let ids = state.players.map(\.id)
-        let ties = scenario.ties(among: ids).map { "- \(state.name($0.first))と\(state.name($0.second))：\($0.text)" }
+        let ties = scenario.ties(among: ids).map { "- \(state.name($0.first))と\(state.name($0.second))：\(state.text(of: $0))" }
         return "【舞台】\(scenario.title)\n\(scenario.opening)\n【登場人物】\n"
-            + state.players.map { "- \($0.name)：\(scenario.part(of: $0.id).intro)" }.joined(separator: "\n")
+            + state.players.map { "- \($0.name)\($0.profile.isEmpty ? "" : "（\($0.profile)）")：\(scenario.part(of: $0.id).intro)" }.joined(separator: "\n")
             + "\n【関係】\n" + (ties.isEmpty ? "- 全員が初対面" : ties.joined(separator: "\n"))
     }
 
@@ -81,7 +81,7 @@ public enum SpeechPrompt {
             if case .speech(speaker.id, let move, _) = $0 { mentionsTie(move) && move.target == target } else { false }
         }
         if hasMentioned { return "" }
-        return "。そして必ず、\(state.name(target))とは「\(tie.text)」という間柄"
+        return "。そして必ず、\(state.name(target))とは「\(state.text(of: tie))」という間柄"
             + (tie.isFriendly ? "なので、できれば疑いたくないことも言う" : "で、前から思うところがあることも言う")
     }
 
@@ -168,6 +168,7 @@ public enum SpeechCheck {
 
     static let maxLength = 120
     static let repetitionThreshold = 0.6
+    private static let firstPerson = "(私|わし|僕|うち|俺|自分|わたくし|わたし|あたし|ぼく|ボク|おら)"
     private static let foreign = "[A-Za-z]{3,}|[\\u0400-\\u04FF\\u0E00-\\u0E7F\\uAC00-\\uD7AF]"
 
     /// 見出し・かぎかっこ・2 行目以降を取り除く
@@ -196,10 +197,10 @@ public enum SpeechCheck {
         // 弁解は「自分は人狼ではない」だけで通じ、相手は画面に出るので、名前がなくてもよい
         let isDefense = if case .defend = move { true } else { false }
         if let target = move.target, !isDefense, !text.contains(state.name(target)) { found.append(.missingTarget) }
-        if matches(text, "(私|わし|僕|うち|俺|自分)(は|が|こそ|こそが)(本物の|真の)?占い師(だ|や|じゃ|です|なん|として|。|！|$)") {
+        if matches(text, firstPerson + "(は|が|こそ|こそが)(本物の|真の)?占い師(だ|や|ばい|じゃ|です|なん|として|。|！|$)") {
             found.append(.unwantedClaim)
         }
-        if matches(text, "(私|わし|僕|うち|俺|自分)(は|が|こそ|こそが)人狼(だ(?!と|って)|や(?!と|って|ない|あら)|じゃ(?!と|ない|なく|ね|あり)|です|なん|。|！|$)") {
+        if matches(text, firstPerson + "(は|が|こそ|こそが)人狼(だ(?!と|って|なん)|ばい|や(?!と|って|ない|あら)|じゃ(?!と|ない|なく|ね|あり)|です|なん(?!て)|。|！|$)") {
             found.append(.confession)
         }
         if matches(text, foreign) { found.append(.foreignText) }

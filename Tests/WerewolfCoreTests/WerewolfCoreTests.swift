@@ -103,7 +103,7 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
     }
 
     /// 名乗りと結果は全員分、コードの文で必ずはっきり言う
-    @Test(arguments: Player.sampleCast + [Player(id: 5, name: "ハル", persona: "")])
+    @Test(arguments: CastMember.all.enumerated().map { Player(id: $0.offset == 3 ? 3 : 0, name: "ハル", member: $0.element) } + [Player(id: 5, name: "ハル", persona: "")])
     func announcementAlwaysStatesClaimAndResult(speaker: Player) {
         let target = speaker.id == 3 ? 0 : 3
         func line(_ isWolf: Bool, first: Bool) -> String? {
@@ -144,7 +144,10 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         func check(_ text: String) -> [SpeechCheck.Problem] { SpeechCheck.problems(in: text, move: move, state: state) }
         #expect(check("俺が占い師だ、ミオは怪しい").contains(.unwantedClaim))
         #expect(check("私は人狼です。ミオもね").contains(.confession))
+        #expect(check("あたしは人狼だよ。ミオもね").contains(.confession))
+        #expect(check("ボクが占い師だよ、ミオは怪しい").contains(.unwantedClaim))
         #expect(!check("俺は人狼じゃない、ミオこそ怪しい").contains(.confession))
+        #expect(!check("僕が人狼だなんて、冗談だろう？ミオ").contains(.confession))
         #expect(!check("俺は人狼じゃねえ、ミオ").contains(.confession))
         #expect(!check("うちは人狼やないで、ミオ").contains(.confession))
         #expect(check("怪しい人がいる") == [.missingTarget])
@@ -268,6 +271,40 @@ private func roles(wolf: Int = 3) -> [Int: Role] {
         let opinion = Strategy(state: two, viewer: 1, impressions: [:]).opinion(of: 3)
         #expect(opinion.score > Strategy(state: one, viewer: 1, impressions: [:]).opinion(of: 3).score)
         #expect(opinion.reason.contains("食い違う"))
+    }
+}
+
+@Suite struct CastTests {
+    /// 点検は名前を文字の並びで探すので、名前がほかの名前の一部だと取り違える
+    @Test func namesAreNeverPartOfAnotherName() {
+        let names = CastMember.Gender.allCases.flatMap { gender in CastMember.Age.allCases.flatMap { CastMember.names(gender, $0) } }
+        for name in names { #expect(names.count { $0.contains(name) } == 1, "\(name)") }
+        #expect(names.allSatisfy { $0.count <= 4 })
+        #expect(CastMember.all.map(\.look) == Array(CastMember.all.indices))
+    }
+
+    /// 立場に合う年代で、人・名前・絵が重ならず、前回の人は出ない。名前の印も残らない
+    @Test func everyGameHasFreshAndFittingPeople() {
+        var random = SeededGenerator(seed: 3)
+        var recent: Set<Int> = []
+        var seen: Set<String> = []
+        for round in 0..<600 {
+            let scenario = Scenario.all[round % Scenario.all.count]
+            let cast = Player.cast(for: scenario, guest: "リ", avoiding: recent, using: &random)
+            #expect(cast.count == 4 && cast.map(\.id) == cast.map(\.id).sorted())
+            #expect(Set(cast.map(\.id)).count == 4 && Set(cast.map(\.name)).count == 4)
+            let looks = Set(cast.compactMap(\.look))
+            #expect(looks.count == 4 && looks.isDisjoint(with: recent))
+            for player in cast {
+                #expect(!player.name.contains("リ"))
+                #expect(scenario.part(of: player.id).ages.contains(CastMember.all[player.look!].age))
+            }
+            let state = GameState(scenario: scenario, players: cast, roles: [:])
+            #expect(!SpeechPrompt.background(state).contains("{"))
+            recent = looks
+            seen.formUnion(cast.map(\.name))
+        }
+        #expect(seen.count > 60)
     }
 }
 

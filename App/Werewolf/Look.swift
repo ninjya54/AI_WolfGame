@@ -1,53 +1,6 @@
 import SwiftUI
 import WerewolfCore
 
-/// 登場人物の絵。影絵とイラストは同じ形で、塗る色だけが違う
-nonisolated struct Look {
-    enum Part { case hair, clothes, accent, glasses }
-
-    let color: Color
-    let skin: Color
-    let hair: Color
-    let clothes: Color
-    let back: [(Part, String)]
-    let body: [(Part, String)]
-    let front: [(Part, String)]
-
-    static func of(_ id: Int) -> Look { all.indices.contains(id) ? all[id] : all[all.count - 1] }
-
-    /// 並びは Player.sampleCast の id。最後が人間
-    private static let all = [
-        Look(color: Color(0xFF9DB0), skin: Color(0xFFD9BF), hair: Color(0x7A3B2A), clothes: Color(0x3F5F9E),
-             back: [(.hair, "M128 58C172 40 190 84 170 132C166 146 156 150 158 134C162 106 148 92 126 88Z")],
-             body: [(.accent, "M84 158L100 176L116 158L122 190L100 180L78 190Z")],
-             front: [(.hair, "M57 104C50 40 88 34 104 36C142 38 150 74 143 104C138 86 128 78 118 72C100 84 76 82 66 84C61 90 59 96 57 104Z"),
-                     (.accent, "M128 60L118 36L138 46L156 32L152 58L136 66Z")]),
-        Look(color: Color(0xB9D38A), skin: Color(0xF0C8A4), hair: Color(0xE9E4DC), clothes: Color(0x5C6B3C),
-             back: [(.hair, "M56 92C38 86 42 118 58 124ZM144 92C162 86 158 118 142 124ZE100 42 13 13")],
-             body: [(.accent, "M42 176L58 168L92 220L70 220ZM158 176L142 168L108 220L130 220Z")],
-             front: [(.hair, "M62 118C70 128 86 120 100 122C114 120 130 128 138 118C144 158 118 196 100 204C82 196 56 158 62 118Z")]),
-        Look(color: Color(0x8FD0F5), skin: Color(0xFBE0CC), hair: Color(0x33415F), clothes: Color(0xE8ECF2),
-             back: [],
-             body: [(.accent, "M92 160H108L114 206L100 218L86 206Z")],
-             front: [(.hair, "M55 110C46 48 80 32 108 36C146 34 154 74 145 110C142 94 138 84 132 76C116 78 98 70 90 58C88 74 72 80 64 84C58 92 56 100 55 110Z"),
-                     (.glasses, "R66 90 30 24 6R104 90 30 24 6M96 100H104")]),
-        Look(color: Color(0xCBAEF5), skin: Color(0xFFE0CB), hair: Color(0x4A2F45), clothes: Color(0x8A5FB0),
-             back: [(.hair, "M48 84C34 140 36 180 30 196C60 206 140 206 170 196C164 180 166 140 152 84Z")],
-             body: [],
-             front: [(.hair, "M55 108C48 44 84 38 100 38C116 38 152 44 145 108C140 92 136 84 134 80H66C64 84 60 92 55 108Z"),
-                     (.accent, "M24 66C60 78 140 78 176 66C168 54 150 50 140 50C136 22 64 22 60 50C50 50 32 54 24 66Z")]),
-        Look(color: Color(0xFFB14A), skin: Color(0xEEBB90), hair: Color(0x2F2430), clothes: Color(0xC8452F),
-             back: [(.accent, "M142 74L186 62L174 80L190 94L142 86Z")],
-             body: [(.accent, "M80 156L100 180L120 156L128 162L100 196L72 162Z")],
-             front: [(.hair, "M54 92L38 66L58 64L50 36L76 46L86 16L104 40L130 18L130 46L158 40L144 64L164 72L146 92C140 80 130 76 100 76C70 76 60 80 54 92Z"),
-                     (.accent, "M57 72C80 64 120 64 143 72L144 86C120 78 80 78 56 86Z")]),
-        Look(color: Color(0x7FE0C3), skin: Color(0xF8D3B4), hair: Color(0x5A3A2C), clothes: Color(0x2F7F72),
-             back: [(.clothes, "M34 172C24 60 66 22 100 14C134 22 176 60 166 172Z")],
-             body: [(.accent, "E100 172 9 9M97 176H103L107 206L100 212L93 206Z")],
-             front: [(.hair, "M58 92C58 60 80 48 100 48C120 48 142 60 142 92C128 84 122 74 114 66C98 82 76 82 58 92Z")]),
-    ]
-}
-
 nonisolated extension Mood {
     var label: String {
         switch self {
@@ -75,12 +28,13 @@ nonisolated extension Mood {
 }
 
 struct FigureView: View {
-    let id: Int
+    let player: Player
     var mood: Mood?
     var isIllustrated = false
 
     var body: some View {
-        let look = Look.of(id)
+        let look = Look.of(player.look)
+        let color = Look.color(of: player.id)
         let line = isIllustrated ? Palette.background : Palette.ink
         Canvas { context, size in
             context.scaleBy(x: size.width / 200, y: size.height / 220)
@@ -91,7 +45,7 @@ struct FigureView: View {
                     case .hair: context.fill(path, with: .color(isIllustrated ? look.hair : Palette.deep))
                     case .clothes: context.fill(path, with: .color(isIllustrated ? look.clothes : Palette.deep))
                     case .accent:
-                        context.fill(path, with: .color(look.color))
+                        context.fill(path, with: .color(color))
                         context.stroke(path, with: .color(Palette.deep), lineWidth: 1)
                     case .glasses: context.stroke(path, with: .color(line), lineWidth: 3)
                     }

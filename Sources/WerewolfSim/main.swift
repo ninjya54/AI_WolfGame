@@ -91,7 +91,9 @@ for seed in 1...games {
     let scenario = Scenario.all[(seed - 1) % Scenario.all.count]
     transcript += "\n## 試合 \(seed)：\(scenario.title)\n\n"
     var notes: [String] = []
-    let end = try await GameRunner(scenario: scenario, seed: UInt64(seed)).run { state, speaker, move in
+    var random = SeededGenerator(seed: UInt64(seed))
+    let players = Player.cast(for: scenario, count: 5, using: &random)
+    let end = try await GameRunner(scenario: scenario, players: players, seed: UInt64(seed)).run { state, speaker, move in
         var runs: [(seconds: Double, usage: GenerationUsage?)] = []
         let written = try await SpeechWriter.write(state, speaker: speaker, move: move) { history, prompt in
             let start = ContinuousClock.now

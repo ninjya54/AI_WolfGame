@@ -104,7 +104,7 @@ private struct Line {
         if case .speech(let id, let move, let text) = state.events.last {
             let player = state.players.first { $0.id == id } ?? state.players[0]
             speaker = "\(player.name)（\(move.mood(of: player).label)）"
-            color = Look.of(id).color
+            color = Look.color(of: id)
             self.text = text
             if case .testify(let clue) = move { fact = "\(player.name)の証言：\(SpeechPrompt.text(of: clue, in: state))" }
             if case .divination(let result, _) = move {
@@ -148,8 +148,8 @@ private struct CastStrip: View {
                 let isOut = !state.alive.contains(player.id)
                 let isSpeaking = player.id == speaker
                 VStack(spacing: 2) {
-                    FigureView(id: player.id).frame(width: 60).offset(y: 5).frame(width: 46, height: 46)
-                        .background(Look.of(player.id).color).clipShape(.circle)
+                    FigureView(player: player).frame(width: 60).offset(y: 5).frame(width: 46, height: 46)
+                        .background(Look.color(of: player.id)).clipShape(.circle)
                         .grayscale(isOut ? 1 : 0).opacity(isOut ? 0.4 : 1)
                     Text(player.name).font(.caption.weight(isSpeaking ? .black : .medium))
                     Text(isOut ? "脱落" : claimants.contains(player.id) ? "占い師？" : state.scenario.part(of: player.id).title).font(.caption2)
@@ -157,7 +157,7 @@ private struct CastStrip: View {
                 .lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 3)
                 .foregroundStyle(isSpeaking ? Palette.deep : Palette.soft)
                 .frame(maxWidth: .infinity).padding(.vertical, 5)
-                .background(isSpeaking ? Look.of(player.id).color : .clear, in: .rect(cornerRadius: 14))
+                .background(isSpeaking ? Look.color(of: player.id) : .clear, in: .rect(cornerRadius: 14))
                 .accessibilityElement(children: .combine)
             }
         }

@@ -1,3 +1,5 @@
+import Foundation
+
 /// 試合の状態。値型で、進めるたびに新しい値を返す
 public struct GameState: Sendable {
     public let scenario: Scenario
@@ -21,7 +23,13 @@ public struct GameState: Sendable {
         self.events = events
     }
 
-    public func name(_ id: Int) -> String { players.first { $0.id == id }?.name ?? "?" }
+    public func player(_ id: Int) -> Player { players.first { $0.id == id } ?? Player(id: id, name: "?", persona: "") }
+    public func name(_ id: Int) -> String { player(id).name }
+
+    /// 関係の説明。人の名前を入れて返す
+    public func text(of tie: Scenario.Tie) -> String {
+        players.reduce(tie.text) { $0.replacingOccurrences(of: "{\($1.id)}", with: $1.name) }
+    }
 
     public func applying(_ event: Event) -> GameState {
         var alive = alive

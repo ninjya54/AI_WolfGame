@@ -1,4 +1,4 @@
-// 並びはどれも Player の id：アカリ・ゲンジ・レイ・ミオ・タケル・人間
+// 立場の並びは Player の id。0〜4 が AI、最後が人間
 extension Scenario {
     public static let all = [trip, inn, train, island, school, ship, mansion, festival, museum, station, film]
 
@@ -7,17 +7,17 @@ extension Scenario {
         opening: "山あいの古い旅館「雪見荘」。大雪で道がふさがり、電話も通じません。今朝、帳場で番頭さんが倒れているのが見つかりました。残っていたのは、獣のような爪あと。人に化けた人狼が、この5人の中にいます。",
         jail: "離れの蔵",
         parts: [
-            Part(title: "学生", intro: "卒業旅行で、一人で泊まりに来た学生。", acting: "好奇心が強く、怖がりながらも事件に首を突っこみたがる"),
-            Part(title: "近所の住人", intro: "毎晩、宿の風呂に入りに来る近所の人。", acting: "昔話が好きで、よそ者には少し厳しい"),
+            Part(title: "学生", intro: "卒業旅行で、一人で泊まりに来た学生。", acting: "好奇心が強く、怖がりながらも事件に首を突っこみたがる", ages: [.young]),
+            Part(title: "近所の住人", intro: "毎晩、宿の風呂に入りに来る近所の人。", acting: "昔話が好きで、よそ者には少し厳しい", ages: [.adult, .elder]),
             Part(title: "作家", intro: "ひと月前から泊まりこんでいる推理作家。", acting: "人をよく観察していて、つい小説の筋書きのように考える"),
-            Part(title: "女将", intro: "旅館を切り盛りする女将。", acting: "宿の評判とお客の安全を何より気にしている"),
-            Part(title: "料理人", intro: "旅館の台所をまかされている料理人。", acting: "仕事に誇りがあり、台所を疑われると黙っていられない"),
+            Part(title: "宿の主人", intro: "旅館を切り盛りする主人。", acting: "宿の評判とお客の安全を何より気にしている", ages: [.adult, .elder]),
+            Part(title: "料理人", intro: "旅館の台所をまかされている料理人。", acting: "仕事に誇りがあり、台所を疑われると黙っていられない", ages: [.adult, .elder]),
             Part(title: "泊まり客", intro: "昨日の夕方に着いたばかりの泊まり客。", acting: ""),
         ],
         ties: [
             Tie(first: 3, second: 4, text: "10年いっしょに働いてきた", isFriendly: true),
             Tie(first: 1, second: 3, text: "土地の境目のことでもめている", isFriendly: false),
-            Tie(first: 0, second: 2, text: "アカリはレイの小説の愛読者", isFriendly: true),
+            Tie(first: 0, second: 2, text: "{0}は{2}の小説の愛読者", isFriendly: true),
             Tie(first: 1, second: 5, text: "昨日、駅から宿まで道案内をした", isFriendly: true),
         ],
         sightings: [
@@ -55,7 +55,7 @@ extension Scenario {
         opening: "北へ向かう夜行列車「銀星号」。深い谷の鉄橋の手前で、列車が止まってしまいました。食堂車では車掌さんが倒れ、窓には獣の爪あと。乗り合わせた5人は、全員がまったくの初対面です。この中に人狼がいます。",
         jail: "貨物車",
         parts: [
-            Part(title: "ピアニスト", intro: "演奏会へ向かう若いピアニスト。", acting: "音に敏感で、明るくふるまうが本番前で緊張している"),
+            Part(title: "ピアニスト", intro: "演奏会へ向かうピアニスト。", acting: "音に敏感で、明るくふるまうが本番前で緊張している"),
             Part(title: "時計職人", intro: "古い時計を届けに行く職人。", acting: "時間に細かく、つじつまの合わない話が気になる"),
             Part(title: "医者", intro: "休暇中だという医者。", acting: "冷静だが、自分の素性を聞かれるのを嫌がる"),
             Part(title: "占星術好き", intro: "星を見るために旅をしている人。", acting: "おっとりしているが、人の嘘には敏感"),
@@ -98,16 +98,16 @@ extension Scenario {
         opening: "釣り船の故障で流れ着いた、小さな無人島。嵐で助けは当分来ません。夜明けに、船長さんがたき火のそばで倒れていました。砂には、途中から獣に変わる足あと。人狼は、この5人の中にいます。",
         jail: "岩場のほら穴",
         parts: [
-            Part(title: "配信者", intro: "島めぐりの動画を撮っている配信者。", acting: "にぎやかで、場が静かになると不安になる"),
-            Part(title: "元漁師", intro: "この海をよく知る元漁師。", acting: "海の怖さを知っていて、軽はずみな行動をしかる"),
-            Part(title: "生物学者", intro: "めずらしい鳥を調べに来た学者。", acting: "何でも証拠で考えたがり、思いこみをきらう"),
-            Part(title: "保育士", intro: "休みを取って遊びに来た保育士。", acting: "みんなの体調を気にかけるが、怒ると頑固"),
-            Part(title: "船員", intro: "釣り船で働く若い船員。", acting: "船長を尊敬していて、早く犯人を見つけたい"),
+            Part(title: "配信者", intro: "島めぐりの動画を撮っている配信者。", acting: "にぎやかで、場が静かになると不安になる", ages: [.young, .adult]),
+            Part(title: "元漁師", intro: "この海をよく知る元漁師。", acting: "海の怖さを知っていて、軽はずみな行動をしかる", ages: [.elder]),
+            Part(title: "生物学者", intro: "めずらしい鳥を調べに来た学者。", acting: "何でも証拠で考えたがり、思いこみをきらう", ages: [.adult, .elder]),
+            Part(title: "保育士", intro: "休みを取って遊びに来た保育士。", acting: "みんなの体調を気にかけるが、怒ると頑固", ages: [.young, .adult]),
+            Part(title: "船員", intro: "釣り船で働く船員。", acting: "船長を尊敬していて、早く犯人を見つけたい", ages: [.young, .adult]),
             Part(title: "釣り客", intro: "初めて船釣りに参加した客。", acting: ""),
         ],
         ties: [
-            Tie(first: 1, second: 4, text: "タケルに船の仕事を教えた", isFriendly: true),
-            Tie(first: 0, second: 3, text: "中学の同級生", isFriendly: true),
+            Tie(first: 1, second: 4, text: "{1}が{4}に船の仕事を教えた", isFriendly: true),
+            Tie(first: 0, second: 3, text: "動画を通じて知り合った友達", isFriendly: true),
             Tie(first: 0, second: 2, text: "鳥の巣に近づいたことで口げんかをした", isFriendly: false),
             Tie(first: 4, second: 5, text: "船で釣りのしかたを教わった", isFriendly: true),
         ],
@@ -146,11 +146,11 @@ extension Scenario {
         opening: "文化祭の前夜、準備で残っていた5人は、大雨で校舎から出られなくなりました。停電が明けると、見回りの警備員さんが理科室で倒れていました。黒板には大きな爪あと。人狼は、この中にいます。",
         jail: "体育倉庫",
         parts: [
-            Part(title: "演劇部員", intro: "主役をつとめる演劇部の生徒。", acting: "明るく大げさで、明日の本番が中止になるのを恐れている"),
-            Part(title: "用務員", intro: "30年この学校にいる用務員。", acting: "校舎のことは何でも知っていて、生徒思い"),
-            Part(title: "理科の先生", intro: "理科室を管理している先生。", acting: "理屈っぽく、理科室を疑われて少しあせっている"),
-            Part(title: "美術部員", intro: "舞台の絵をかいている美術部の生徒。", acting: "のんびりしているが、絵を汚されるとひどく怒る"),
-            Part(title: "応援団長", intro: "大道具を手伝う応援団長。", acting: "声が大きく正義感が強い。早とちりしやすい"),
+            Part(title: "演劇部員", intro: "主役をつとめる演劇部の生徒。", acting: "明るく大げさで、明日の本番が中止になるのを恐れている", ages: [.young]),
+            Part(title: "用務員", intro: "長くこの学校にいる用務員。", acting: "校舎のことは何でも知っていて、生徒思い", ages: [.adult, .elder]),
+            Part(title: "理科の先生", intro: "理科室を管理している先生。", acting: "理屈っぽく、理科室を疑われて少しあせっている", ages: [.adult, .elder]),
+            Part(title: "美術部員", intro: "舞台の絵をかいている美術部の生徒。", acting: "のんびりしているが、絵を汚されるとひどく怒る", ages: [.young]),
+            Part(title: "応援団長", intro: "大道具を手伝う応援団長。", acting: "声が大きく正義感が強い。早とちりしやすい", ages: [.young]),
             Part(title: "実行委員", intro: "文化祭の実行委員。", acting: ""),
         ],
         ties: [
@@ -196,15 +196,15 @@ extension Scenario {
         jail: "船底の倉庫",
         parts: [
             Part(title: "歌手", intro: "晩さん会の舞台に立つ歌手。", acting: "人なつこく華やか。人気が落ちることを気にしている"),
-            Part(title: "骨とう商", intro: "古い宝石を商う商人。", acting: "目利きが自慢で、ものの値段にうるさい"),
+            Part(title: "骨とう商", intro: "古い宝石を商う商人。", acting: "目利きが自慢で、ものの値段にうるさい", ages: [.adult, .elder]),
             Part(title: "探偵", intro: "ある依頼で船に乗った探偵。", acting: "すべてを見抜いているような話し方をしたがる"),
-            Part(title: "資産家", intro: "一人で船旅を楽しむお金持ち。", acting: "おっとりしているが、だまされることを何よりきらう"),
+            Part(title: "資産家", intro: "一人で船旅を楽しむお金持ち。", acting: "おっとりしているが、だまされることを何よりきらう", ages: [.adult, .elder]),
             Part(title: "機関士", intro: "船の機械を守る機関士。", acting: "現場ひとすじで、気取った話し方の人が苦手"),
             Part(title: "招待客", intro: "くじで船旅が当たった客。", acting: ""),
         ],
         ties: [
             Tie(first: 1, second: 3, text: "にせ物の首飾りを売った、売らないでもめている", isFriendly: false),
-            Tie(first: 2, second: 3, text: "レイに人探しを頼んでいる", isFriendly: true),
+            Tie(first: 2, second: 3, text: "{3}が{2}に人探しを頼んでいる", isFriendly: true),
             Tie(first: 0, second: 4, text: "同じ港町の出身", isFriendly: true),
             Tie(first: 0, second: 5, text: "晩さん会で同じテーブルだった", isFriendly: true),
         ],

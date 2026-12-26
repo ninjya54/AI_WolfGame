@@ -77,9 +77,9 @@ private struct TargetPicker: View {
             ForEach(candidates, id: \.self) { id in
                 Button { selection = id } label: {
                     VStack(spacing: 0) {
-                        FigureView(id: id).padding(.top, 6).padding(.horizontal, 6)
+                        FigureView(player: state.player(id)).padding(.top, 6).padding(.horizontal, 6)
                         Text(state.name(id)).font(.caption.weight(.bold)).foregroundStyle(Palette.deep).lineLimit(1)
-                            .minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 4).background(Look.of(id).color)
+                            .minimumScaleFactor(0.6).frame(maxWidth: .infinity).padding(.vertical, 4).background(Look.color(of: id))
                     }
                     .background(Palette.button)
                     .clipShape(.rect(cornerRadius: 14))
@@ -110,7 +110,7 @@ private struct TargetForm: View {
         SheetPage(title: title, guide: target == nil ? "相手を1人選んでください" : nil) {
             if isRevealed, let target {
                 HStack(spacing: 16) {
-                    FigureView(id: target).frame(width: 110)
+                    FigureView(player: state.player(target)).frame(width: 110)
                     Text("\(state.name(target))は\(state.roles[target] == .werewolf ? "人狼です" : "人狼ではありません")")
                         .font(.title3.weight(.bold))
                 }

@@ -45,15 +45,15 @@ struct StageView: View {
         let width = min(size.width * 0.66, size.height * 0.84)
         let shift = move.target == nil ? 0 : -size.width * 0.16
         return ZStack(alignment: .bottom) {
-            Circle().fill(Look.of(id).color).frame(width: width * 0.88).offset(x: shift, y: -width * 0.24)
-            FigureView(id: id, mood: mood).frame(width: width).offset(x: shift)
+            Circle().fill(Look.color(of: id)).frame(width: width * 0.88).offset(x: shift, y: -width * 0.24)
+            FigureView(player: state.player(id), mood: mood).frame(width: width).offset(x: shift)
             MoodMark(mood: mood).frame(width: width * 0.32).offset(x: shift + width * 0.36, y: -width * 0.8)
                 .id(state.events.count).transition(.scale(scale: 0.4).combined(with: .opacity))
             if let target = move.target {
                 VStack(spacing: 4) {
                     Text(move.label).font(.subheadline.weight(.black)).foregroundStyle(Palette.deep)
                         .padding(.horizontal, 12).padding(.vertical, 3).background(Palette.ink, in: .capsule)
-                    FigureView(id: target).frame(width: width * 0.48)
+                    FigureView(player: state.player(target)).frame(width: width * 0.48)
                         .overlay(alignment: .bottom) { 
                             Text(state.name(target)).font(.subheadline.weight(.bold)).padding(.horizontal, 10)
                                 .background(Palette.deep, in: .capsule).padding(.bottom, 6)
@@ -68,13 +68,13 @@ struct StageView: View {
     private func solo(_ id: Int, _ size: CGSize, illustrated: Bool) -> some View {
         let width = min(size.width * 0.66, size.height * 0.84)
         return ZStack(alignment: .bottom) {
-            Circle().fill(Look.of(id).color).frame(width: width * 0.88).offset(y: -width * 0.24)
-            FigureView(id: id, isIllustrated: illustrated).frame(width: width)
+            Circle().fill(Look.color(of: id)).frame(width: width * 0.88).offset(y: -width * 0.24)
+            FigureView(player: state.player(id), isIllustrated: illustrated).frame(width: width)
         }
     }
 
     private func group(_ ids: [Int]) -> some View {
-        HStack(spacing: -24) { ForEach(ids, id: \.self) { FigureView(id: $0) } }.padding(.horizontal, 8)
+        HStack(spacing: -24) { ForEach(ids, id: \.self) { FigureView(player: state.player($0)) } }.padding(.horizontal, 8)
     }
 
     private func votes(_ votes: [Int: Int]) -> some View {
@@ -84,9 +84,9 @@ struct StageView: View {
             VStack(spacing: 8) {
                 ForEach(votes.sorted { $0.key < $1.key }, id: \.key) { voter, target in
                     HStack {
-                        Text(state.name(voter)).foregroundStyle(Look.of(voter).color).frame(maxWidth: .infinity, alignment: .trailing)
+                        Text(state.name(voter)).foregroundStyle(Look.color(of: voter)).frame(maxWidth: .infinity, alignment: .trailing)
                         Image(systemName: "arrow.right").accessibilityLabel("から")
-                        Text(state.name(target)).foregroundStyle(Look.of(target).color).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(state.name(target)).foregroundStyle(Look.color(of: target)).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -99,7 +99,7 @@ struct StageView: View {
         HStack(alignment: .bottom, spacing: 2) {
             ForEach(state.players) { player in
                 VStack(spacing: 2) {
-                    FigureView(id: player.id, isIllustrated: true)
+                    FigureView(player: player, isIllustrated: true)
                     Text(player.name).font(.caption.weight(.bold))
                     Text(state.roles[player.id]?.rawValue ?? "").font(.caption.weight(.black))
                         .padding(.horizontal, 8).padding(.vertical, 2)

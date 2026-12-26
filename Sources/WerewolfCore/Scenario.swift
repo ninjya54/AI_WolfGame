@@ -7,12 +7,15 @@ public struct Scenario: Sendable, Identifiable {
         public let intro: String
         /// AI が演じるための性格と内心。画面には出さない
         let acting: String
+        /// この立場に合う年代
+        var ages = CastMember.Age.allCases
     }
 
     /// 二人の関係。書いていない組は初対面
     public struct Tie: Sendable {
         public let first: Int
         public let second: Int
+        /// {0} のように書いた所には、その id の人の名前が入る（画面には GameState.text(of:) を通して出す）
         public let text: String
         let isFriendly: Bool
 

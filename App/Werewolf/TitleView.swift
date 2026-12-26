@@ -4,6 +4,8 @@ import WerewolfCore
 struct TitleView: View {
     let model: ModelStore
     let start: (String) -> Void
+    /// 開くたびに違う顔ぶれを見せる
+    @State private var cast = CastMember.all.shuffled().prefix(5).enumerated().map { Player(id: $0.offset, name: "", member: $0.element) }
     @AppStorage("playerName") private var name = "ハル"
 
     var body: some View {
@@ -11,7 +13,7 @@ struct TitleView: View {
             VStack(spacing: 24) {
                 ZStack(alignment: .bottom) {
                     Backdrop()
-                    HStack(spacing: -34) { ForEach(Player.sampleCast) { FigureView(id: $0.id) } }
+                    HStack(spacing: -34) { ForEach(cast) { FigureView(player: $0) } }
                         .padding(.horizontal, 4)
                 }
                 .frame(height: 260)
@@ -60,7 +62,7 @@ struct TitleView: View {
                 Text("あなたの名前（\(GameSession.nameLimit)文字まで）").font(.subheadline).foregroundStyle(Palette.soft)
                 TextField("名前", text: $name).textFieldStyle(PlainField()).accessibilityIdentifier("name")
                 if GameSession.validName(name) == nil {
-                    Text("空の名前と、登場人物と同じ名前は使えません。").font(.footnote).foregroundStyle(Color(0xFFB27A))
+                    Text("名前を入れてください。").font(.footnote).foregroundStyle(Color(0xFFB27A))
                 }
             }
             Button("ゲームを始める") { start(name) }.buttonStyle(MainButton())

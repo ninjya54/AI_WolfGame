@@ -25,6 +25,7 @@ final class GameSession {
     private static let logger = Logger(subsystem: "com.utsugumi.aiwerewolf", category: "game")
 
     private static let lastScenarioKey = "lastScenario"
+    private static let lastCastKey = "lastCast"
 
     /// 画面に出している場面
     private(set) var shown: GameState?
@@ -47,11 +48,15 @@ final class GameSession {
 
     init(playerName: String, model: ModelStore) {
         let me = Player(id: Self.playerID, name: Self.validName(playerName) ?? "ハル", persona: "")
-        let cast = Player.sampleCast.shuffled().prefix(4).sorted { $0.id < $1.id }
         // 前回と同じ舞台を続けて出さない
         let last = UserDefaults.standard.string(forKey: Self.lastScenarioKey)
         let scenario = Scenario.all.filter { $0.id != last }.randomElement() ?? .inn
         UserDefaults.standard.set(scenario.id, forKey: Self.lastScenarioKey)
+        // 前回出た人も続けて出さない
+        let recent = UserDefaults.standard.array(forKey: Self.lastCastKey) as? [Int] ?? []
+        var random = SystemRandomNumberGenerator()
+        let cast = Player.cast(for: scenario, guest: me.name, avoiding: Set(recent), using: &random)
+        UserDefaults.standard.set(cast.compactMap(\.look), forKey: Self.lastCastKey)
         let runner = GameRunner(scenario: scenario, players: cast + [me], seed: .random(in: .min ... .max))
         game = Task { [weak self] in
             do {
@@ -79,10 +84,10 @@ final class GameSession {
         }
     }
 
-    /// 使える名前に整える。空、または登場人物と同じなら nil
+    /// 使える名前に整える。空なら nil
     static func validName(_ text: String) -> String? {
         let name = HumanSeat.cleaned(text, limit: nameLimit)
-        return name.isEmpty || Player.sampleCast.contains { $0.name == name } ? nil : name
+        return name.isEmpty ? nil : name
     }
 
     func next() {

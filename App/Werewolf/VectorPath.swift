@@ -2,7 +2,8 @@ import SwiftUI
 
 nonisolated extension Path {
     /// 絵のデータ（SVG の書き方のうち M L H V C Q Z だけ）から線を作る。
-    /// 楕円は `E 中心x 中心y 半径x 半径y`、角丸の四角は `R x y 幅 高さ 角` と書く
+    /// 楕円は `E 中心x 中心y 半径x 半径y`、角丸の四角は `R x y 幅 高さ 角` と書く。
+    /// `20E66` は指数の数として読まれるので、E の前には空白を置く
     init(vector text: String) {
         self.init()
         let scanner = Scanner(string: text)
